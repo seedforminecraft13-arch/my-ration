@@ -404,6 +404,51 @@
     return item;
   }
 
+  const planSheet = element("dialog", null, { className: "market-map-sheet" });
+  pane.append(planSheet);
+
+  function showOrder(order) {
+    const list = element("ul");
+    for (const item of order.items || []) list.append(element("li", item));
+    planSheet.replaceChildren(
+      element("h2", order.point.shop),
+      element("p", order.point.address),
+      list,
+      button("Закрыть", () => planSheet.close()),
+    );
+    if (!planSheet.open) planSheet.showModal();
+  }
+
+  const walking = element("a", "Пешеходный маршрут по магазинам", {
+    className: "control-link",
+    target: "_blank",
+    rel: "noopener noreferrer",
+    hidden: true,
+  });
+  mapBox.after(walking);
+
+  function updateWalking(orders) {
+    const points = [
+      ...new Set(
+        orders
+          .filter(({ point }) => S.coordinates(point))
+          .map(({ point }) => point.lat + "," + point.lon),
+      ),
+    ];
+    walking.hidden = points.length < 2 || points.length > 5;
+    if (walking.hidden) return;
+    const origin = points.shift();
+    const destination = points.pop();
+    const params = new URLSearchParams({
+      api: "1",
+      origin,
+      destination,
+      travelmode: "walking",
+    });
+    if (points.length) params.set("waypoints", points.join("|"));
+    walking.href = "https://www.google.com/maps/dir/?" + params;
+  }
+
   function draw(fit = false) {
     const selected = readSettings().selected || [];
     const sorted = [...points].sort(
@@ -440,17 +485,31 @@
       fillOpacity: 1,
       interactive: false,
     }).addTo(layers);
+    const orders = window.rationShoppingPlan || [];
+    const recommended = new Map(
+      orders
+        .filter(({ point }) =>
+          /^osm:(node|way|relation)\/\d+$/.test(point.storeId),
+        )
+        .map((order) => [order.point.storeId, order]),
+    );
+    updateWalking(orders);
     const byId = new Map(
       [...selected, ...sorted].map((point) => [point.id, point]),
     );
     for (const point of byId.values()) {
       if (S.distance(center, point) > value() && point.id !== active) continue;
-      const marker = L.circleMarker([point.lat, point.lon], {
-        radius: point.id === active ? 9 : 6,
-        color: "#15191b",
-        weight: 2,
-        fillColor: point.id === active ? "#a5dcff" : "#f2f5fa",
-        fillOpacity: 1,
+      const order = recommended.get(point.id);
+      const mark = RationRetail.badge(point.chain, order ? "selected" : "idle");
+      const marker = L.marker([point.lat, point.lon], {
+        title: point.chain,
+        zIndexOffset: order ? 500 : 0,
+        icon: L.divIcon({
+          html: mark,
+          iconSize: [27, 27],
+          className:
+            "locator-brand-marker" + (order ? " recommended-marker" : ""),
+        }),
       }).addTo(layers);
       marker.bindTooltip(
         element(
@@ -461,6 +520,10 @@
       marker.on("click", () => {
         if (picking) {
           map.fire("click", { latlng: marker.getLatLng() });
+          return;
+        }
+        if (order) {
+          showOrder(order);
           return;
         }
         showPoint(point);
@@ -532,10 +595,15 @@
         "Офлайн-снимок Рассказовки. Нажмите «Найти магазины», чтобы запросить свежие данные.",
       );
   }
+  function publishArea() {
+    window.rationShoppingArea = { center, radius: value() };
+    dispatchEvent(new Event("ration-shopping-area"));
+  }
   function selectCenter(next, persist = true) {
     center = next;
     active = undefined;
     if (persist) saveSettings({ center });
+    publishArea();
     useOnline = undefined;
     restore();
     updateBasemap();
@@ -730,6 +798,7 @@
 
   radius.onchange = () => {
     saveSettings({ radius: value() });
+    publishArea();
     active = undefined;
     restore();
   };
@@ -748,6 +817,22 @@
     if (!foundAt) restore();
   });
   addEventListener("ration-catalog", () => draw());
+  addEventListener("ration-shopping-plan", () => {
+    if (location.hash === "#stores") draw();
+  });
+
+  function searchCustomArea() {
+    if (
+      location.hash === "#shopping" &&
+      (center.lat !== S.home.lat || center.lon !== S.home.lon) &&
+      !search.disabled &&
+      Date.now() >= Math.max(waitUntil, throttle("overpass"))
+    )
+      find();
+  }
+  addEventListener("hashchange", searchCustomArea);
+  searchCustomArea();
+  publishArea();
   mapReady();
   restore();
 })();

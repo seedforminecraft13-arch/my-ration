@@ -1,0 +1,153 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const R = require("../model.js");
+const M = require("../market.js");
+require("../store-locator.js");
+
+const today = R.date();
+const address = "Москва, тестовый адрес";
+const basket = [
+  { id: "1", quantity: 1 },
+  { id: "2", quantity: 1 },
+];
+const shops = [
+  "Дикси",
+  "Пятёрочка",
+  "Перекрёсток",
+  "Магнит",
+  "Самокат",
+  "Яндекс Лавка",
+];
+const state = {
+  region: "Москва",
+  autonomous: true,
+  purchaseMode: "auto",
+  marketMode: "savings",
+  deliveryAddress: address,
+  budget: 1500,
+  maxBudget: 1700,
+  deliveryChecks: Object.fromEntries(
+    shops
+      .slice(4)
+      .map((shop) => [
+        shop,
+        { address, zone: "zone-test", date: today, available: true },
+      ]),
+  ),
+};
+function offer(shop, productId, price, terms = {}) {
+  const delivery = Object.hasOwn(R.express, shop);
+  return {
+    shop,
+    productId,
+    price,
+    storeId: shop,
+    channel: delivery ? "delivery" : "retail",
+    address: "Тестовая точка",
+    region: "Москва",
+    date: today,
+    available: true,
+    origin: "catalog",
+    conditions: "Без условий",
+    packQuantity: 1,
+    deliveryZone: delivery ? "zone-test" : undefined,
+    lat: delivery ? 57 : 55.6326,
+    lon: 37.3341,
+    service: delivery
+      ? { fee: 0, assembly: 0, minimum: 0, ...terms }
+      : undefined,
+  };
+}
+const full = (shop, value, terms) =>
+  basket.map(({ id }) => offer(shop, id, value, terms));
+const plan = (offers, options = state) =>
+  M.optimize(basket, M.eligibleOffers(offers, options, today), options)
+    .recommendation;
+
+test("six providers: Samokat and Lavka can each win a full remote basket", () => {
+  const retail = shops.slice(0, 4).flatMap((shop) => full(shop, 150));
+  assert.equal(
+    plan([...retail, ...full("Самокат", 100), ...full("Яндекс Лавка", 120)])
+      .orders[0].point.shop,
+    "Самокат",
+  );
+  assert.equal(
+    plan([...retail, ...full("Самокат", 120), ...full("Яндекс Лавка", 100)])
+      .orders[0].point.shop,
+    "Яндекс Лавка",
+  );
+});
+
+test("mandatory fees, order minimum and free-delivery threshold are applied per order", () => {
+  const retail = full("Дикси", 110);
+  assert.equal(
+    plan([...retail, ...full("Самокат", 90, { assembly: 50 })]).total,
+    220,
+  );
+  assert.equal(
+    plan([...retail, ...full("Самокат", 80, { minimum: 200 })]).total,
+    220,
+  );
+  const remote = plan(full("Самокат", 100, { fee: 50, freeFrom: 250 }));
+  assert.equal(remote.total, 250);
+  assert.equal(remote.rows.length, 2);
+});
+
+test("optimum may mix independently priced delivery and visits, balance can prefer a single stop", () => {
+  const prices = [...full("Магнит", 100), offer("Яндекс Лавка", "1", 80)];
+  const mixed = plan(prices);
+  assert.equal(mixed.total, 180);
+  assert.deepEqual(
+    mixed.orders.map(({ point }) => point.channel),
+    ["delivery", "retail"],
+  );
+  assert.equal(
+    plan(prices, { ...state, marketMode: "balance", stopPenalty: 50 }).total,
+    200,
+  );
+  assert.equal(plan(prices, { ...state, purchaseMode: "delivery" }), null);
+});
+
+test("different address, denied zone, missing stock, stale and incomplete offers cannot win", () => {
+  const prices = full("Самокат", 100);
+  assert.equal(
+    plan(prices, { ...state, deliveryAddress: "Другой адрес" }),
+    null,
+  );
+  assert.equal(
+    plan(prices, {
+      ...state,
+      deliveryChecks: {
+        Самокат: { ...state.deliveryChecks["Самокат"], available: false },
+      },
+    }),
+    null,
+  );
+  assert.equal(
+    plan(prices.map((row) => ({ ...row, date: R.addDays(today, -8) }))),
+    null,
+  );
+  assert.equal(plan([prices[0], { ...prices[1], available: false }]), null);
+  assert.equal(plan([prices[0]]), null);
+  assert.equal(plan([]), null);
+});
+
+test("new-user promo is excluded; confirmed personal code is explicitly enabled and expires", () => {
+  const promo = {
+    code: "TEST",
+    discount: 60,
+    minimum: 0,
+    validUntil: today,
+    audience: "new",
+  };
+  const enabled = {
+    ...state,
+    enabledPromos: { "Самокат|delivery|Самокат": "TEST" },
+  };
+  assert.equal(plan(full("Самокат", 100, { promo }), enabled).total, 200);
+  const personal = full("Самокат", 100, {
+    promo: { ...promo, audience: "personal" },
+  });
+  assert.equal(plan(personal, enabled).total, 140);
+  assert.equal(plan(personal).total, 200);
+});

@@ -17,3 +17,5 @@
 
 - **Leaflet 1.9.4**. BSD-2-Clause, локальная браузерная сборка для карты магазинов. [Leaflet](https://leafletjs.com/) · [Лицензия](vendor/LEAFLET-LICENSE).
 - **OpenStreetMap**. Географические данные © участники OpenStreetMap, ODbL 1.0. Снимки улиц и точек Рассказовки — производные данные под ODbL 1.0 из [выгрузки BBBike Moscow](https://download.bbbike.org/osm/bbbike/Moscow/). [Атрибуция и лицензия](https://www.openstreetmap.org/copyright) · [Методика](MARKET-STORES.md).
+
+- **Самокат и Яндекс Лавка**. Форма знаков для идентификации сервисов взята из их публичных иконок. Серебристая обработка сделана в приложении. Права на знаки принадлежат правообладателям. Проект не аффилирован с сервисами. [Самокат](https://samokat.ru/favicon.ico) · [Яндекс Лавка](https://yastatic.net/s3/lavka-web/images/favicons/favicon-lavka.png).

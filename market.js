@@ -47,8 +47,35 @@
     return 6371 * 2 * Math.asin(Math.sqrt(a));
   }
 
-  function scoped(row, state) {
+  function deliveryVerified(row, state, today) {
+    const check = state.deliveryChecks?.[row.shop];
+    return !!(
+      state.deliveryAddress &&
+      row.deliveryZone &&
+      check?.available === true &&
+      check.address === state.deliveryAddress &&
+      check.zone === row.deliveryZone &&
+      dayAge(check.date, today) >= 0 &&
+      dayAge(check.date, today) <= 7
+    );
+  }
+
+  function scoped(row, state, today = R.date()) {
     if (R.normalize(row.region) !== R.normalize(state.region)) return false;
+    if (
+      row.channel === "delivery" &&
+      (state.autonomous || Object.hasOwn(R.express, row.shop))
+    )
+      return deliveryVerified(row, state, today);
+    if (state.autonomous && ["retail", "pickup"].includes(row.channel)) {
+      if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
+      const center = state.physicalStores?.center || station;
+      const locator = root.RationStoreLocator;
+      return locator
+        ? locator.distance(center, row) <=
+            (state.physicalStores?.radius || 2000)
+        : distance(row.lat, row.lon) <= state.radius;
+    }
     const locality = state.locality || "";
     const localChannel = ["retail", "delivery", "pickup"].includes(row.channel);
     if (locality && localChannel) {
@@ -108,7 +135,8 @@
     return prices.filter((row) => {
       const age = dayAge(row.date, today);
       const expired = row.validUntil && row.validUntil < today;
-      if (!scoped(row, state) || !Number.isFinite(age) || age < 0) return false;
+      if (!scoped(row, state, today) || !Number.isFinite(age) || age < 0)
+        return false;
       if (historical)
         return (
           age > 7 || expired || row.historical || row.channel === "receipt"
@@ -116,6 +144,7 @@
       const ordinary = row.conditions === "Без условий";
       return (
         !expired &&
+        !["personal", "new"].includes(row.offerAudience) &&
         !row.historical &&
         row.available !== false &&
         age <= 7 &&
@@ -147,11 +176,21 @@
       };
       group.cents += row.cents;
       group.terms.push(row.price.service);
+      group.point = row.price;
       groups.set(key, group);
     }
     let fee = 0,
       discount = 0;
+    const orders = [];
     for (const [key, group] of groups) {
+      const order = {
+        key,
+        point: group.point,
+        merchandise: group.cents / 100,
+        fee: 0,
+        discount: 0,
+      };
+      orders.push(order);
       if (!["delivery", "pickup"].includes(group.channel)) continue;
       const terms = group.terms[0];
       if (
@@ -163,24 +202,29 @@
         return { problem: "Не подтверждены все сборы или условия заказа." };
       if (group.cents < Math.round(terms.minimum * 100))
         return { problem: "Не достигнута минимальная сумма заказа." };
-      fee += Math.round(
+      order.fee = Math.round(
         (terms.assembly +
           (terms.freeFrom != null && group.cents >= terms.freeFrom * 100
             ? 0
             : terms.fee)) *
           100,
       );
+      fee += order.fee;
+      order.fee /= 100;
       const promo = terms.promo;
       if (
         promo &&
+        promo.audience !== "new" &&
         state.enabledPromos?.[key] === promo.code &&
         promo.validUntil >= R.date() &&
         group.cents >= promo.minimum * 100
       ) {
-        discount += Math.min(group.cents, Math.round(promo.discount * 100));
+        const cents = Math.min(group.cents, Math.round(promo.discount * 100));
+        discount += cents;
+        order.discount = cents / 100;
       }
     }
-    return { fee: fee / 100, discount: discount / 100 };
+    return { fee: fee / 100, discount: discount / 100, orders };
   }
 
   function compareQuotes(a, b, state) {
@@ -188,9 +232,25 @@
       return a.stores - b.stores || a.total - b.total;
     if (state.marketMode === "balance") {
       const penalty = state.stopPenalty ?? 50;
+      const tripWeight = (plan) =>
+        (plan.orders || []).reduce((weight, { point }) => {
+          if (point.channel === "delivery") return weight;
+          const center = state.physicalStores?.center || station;
+          return (
+            weight +
+            (root.RationStoreLocator?.coordinates(point)
+              ? (root.RationStoreLocator.distance(center, point) / 1000) * 10
+              : 0)
+          );
+        }, 0);
       return (
         Number(a.total > state.maxBudget) - Number(b.total > state.maxBudget) ||
-        a.total + a.stores * penalty - b.total - b.stores * penalty ||
+        a.total +
+          a.stores * penalty +
+          tripWeight(a) -
+          b.total -
+          b.stores * penalty -
+          tripWeight(b) ||
         a.total - b.total
       );
     }
@@ -308,6 +368,8 @@
   }
 
   function purchaseCoverage(basket, prices, state) {
+    if (state.autonomous && state.purchaseMode === "auto")
+      return quote(basket, prices, state.alternatives).coverage;
     return Math.max(
       ...purchaseChannels(state.purchaseMode).map(
         (channel) =>
@@ -322,7 +384,10 @@
 
   function optimize(basket, prices, state) {
     const allowed = purchaseChannels(state.purchaseMode);
-    prices = prices.filter((row) => allowed.includes(row.channel || "city"));
+    prices = prices.filter(
+      (row) =>
+        row.available !== false && allowed.includes(row.channel || "city"),
+    );
     const groups = new Map();
     for (const row of prices) {
       const key = pointKey(row);
@@ -379,6 +444,14 @@
           state,
         ),
       );
+    if (state.autonomous && state.purchaseMode === "auto")
+      exactResults.push(
+        exactQuote(
+          basket,
+          prices.filter((row) => row.channel !== "city"),
+          state,
+        ),
+      );
     const result = {
       exact: exactResults.every((entry) => entry.exact),
       recommendation: exactResults
@@ -386,6 +459,32 @@
         .filter(Boolean)
         .sort((a, b) => compareQuotes(a, b, state))[0],
     };
+    if (!result.exact && state.autonomous && state.purchaseMode === "auto") {
+      const pool = [
+        result.recommendation,
+        ...completeChannels,
+        ...stores,
+      ].filter(
+        (entry) =>
+          entry?.total != null &&
+          entry.rows.every(({ price }) => price.channel !== "city"),
+      );
+      // Bound the approximate stage as well. Each candidate keeps its own order terms.
+      const quoteGroups = lists
+        .filter((rows) => rows[0].channel !== "city")
+        .slice(0, 40);
+      for (let i = 0; i < quoteGroups.length; i++) {
+        for (let j = i + 1; j < quoteGroups.length; j++) {
+          const left = quoteGroups[i],
+            right = quoteGroups[j];
+          const pair = quote(basket, [...left, ...right], alternatives, state);
+          if (pair.total !== null) pool.push(pair);
+        }
+      }
+      result.recommendation = pool.sort((a, b) =>
+        compareQuotes(a, b, state),
+      )[0];
+    }
     if (result.recommendation)
       return {
         stores,
@@ -497,6 +596,7 @@
     dayAge,
     distance,
     scoped,
+    deliveryVerified,
     receiptOffers,
     eligibleOffers,
     quote,

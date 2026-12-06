@@ -7,6 +7,8 @@ const identity = (row) =>
     row.region,
     row.channel,
     row.storeId,
+    row.deliveryZone,
+    row.offerAudience,
     row.sku,
     row.productId,
     row.packQuantity,
@@ -58,7 +60,9 @@ function prepareRows(payload, config, observed, today) {
       !scope.regions.includes(row.region) ||
       !scope.channels.includes(row.channel) ||
       row.date > today ||
-      (row.channel !== "city" && (!row.storeId || !row.address))
+      (["retail", "pickup"].includes(row.channel) &&
+        (!row.storeId || !row.address)) ||
+      (row.channel === "delivery" && (!row.storeId || !row.deliveryZone))
     ) {
       throw Error(
         "Наблюдение выходит за область источника или не привязано к точке",

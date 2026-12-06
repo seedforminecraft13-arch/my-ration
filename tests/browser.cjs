@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.3";
+let revision = "9.1.4";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.3", revision);
+      bytes = bytes.toString().replace("9.1.4", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.3";
+  revision = "9.1.4";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -294,7 +294,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.4";
+    revision = "9.1.5";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -314,8 +314,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.4") &&
-            !keys.includes("my-ration-titanium-9.1.3"),
+            keys.includes("my-ration-titanium-9.1.5") &&
+            !keys.includes("my-ration-titanium-9.1.4"),
         ),
     );
     await page.waitForLoadState();
@@ -489,6 +489,17 @@ async function testBrowser(name, url) {
     await page.evaluate(() => (location.hash = "retail"));
     await page.locator("#retail .retail-emblem").first().waitFor();
     assert.equal(await page.locator("#retail .retail-emblem").count(), 4);
+    assert.equal(await page.locator("#retail .express-emblem").count(), 2);
+    await page.evaluate(() => (location.hash = "shopping"));
+    await page.getByText("Район, доставка и бюджет", { exact: true }).click();
+    await page
+      .locator("#marketDelivery")
+      .getByRole("heading", { name: "Яндекс Лавка" })
+      .waitFor();
+    await page
+      .locator("#marketDelivery")
+      .getByRole("heading", { name: "Самокат" })
+      .waitFor();
     assert.ok(
       await page.evaluate(() =>
         caches

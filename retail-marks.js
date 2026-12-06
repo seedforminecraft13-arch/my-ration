@@ -6,6 +6,7 @@
     Дикси: "0% 100%",
     Магнит: "100% 100%",
   };
+  const delivery = { Самокат: "samokat", "Яндекс Лавка": "lavka" };
   function badge(name, current = "idle") {
     const position = marks[name];
     const face = element("span", null, { className: "retail-mark" });
@@ -16,6 +17,14 @@
       symbol.setAttribute("aria-label", name);
       symbol.style.backgroundPosition = position;
       face.append(symbol);
+    } else if (delivery[name]) {
+      face.append(
+        element("img", null, {
+          src: "./icons/retail/" + delivery[name] + ".webp",
+          alt: name,
+          className: "express-emblem",
+        }),
+      );
     } else face.append(element("span", name, { className: "retail-label" }));
     return face;
   }
@@ -37,8 +46,9 @@
     for (const node of controls.children)
       node.setAttribute("aria-pressed", String(node.dataset.state === key));
     cardList.replaceChildren();
-    for (const name of Object.keys(marks)) {
+    for (const name of [...Object.keys(marks), ...Object.keys(delivery)]) {
       const card = element("section");
+      if (delivery[name]) card.classList.add("express-card");
       card.append(badge(name, key), element("h2", name));
       cardList.append(card);
     }

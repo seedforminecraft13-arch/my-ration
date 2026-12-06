@@ -1,4 +1,4 @@
-const CACHE = "my-ration-titanium-9.1.3";
+const CACHE = "my-ration-titanium-9.1.4";
 const ROOT = new URL("./", self.location);
 const SHELL = [
   "index.html",
@@ -29,6 +29,8 @@ const SHELL = [
   "experience.js",
   "retail-marks.js",
   "icons/retail/titanium-retail.webp",
+  "icons/retail/samokat.webp",
+  "icons/retail/lavka.webp",
   "experience.css",
   "categories.webp",
   "manifest.webmanifest",

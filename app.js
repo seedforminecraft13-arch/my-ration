@@ -802,8 +802,198 @@
     button.setAttribute("aria-pressed", String(active));
   }
 
-  function renderBasket() {
+  function renderDelivery(state, all, today) {
+    const view = $("marketDelivery");
+    const address = state.deliveryAddress || "";
+    const zones = [
+      ...new Set(
+        all
+          .filter((row) => row.channel === "delivery")
+          .map((row) => row.shop + "|" + (row.deliveryZone || "")),
+      ),
+    ];
+    const signature = JSON.stringify([
+      address,
+      state.deliveryChecks,
+      zones,
+      today,
+    ]);
+    if (view.dataset.signature === signature) return;
+    view.dataset.signature = signature;
+    const field = element("input", null, {
+      type: "text",
+      maxLength: 250,
+      value: address,
+      placeholder: "Москва, улица, дом",
+    });
+    const label = element("label", "Адрес доставки в этом приложении");
+    label.append(field);
+    field.onchange = () => {
+      const current = R.features();
+      if (current.deliveryAddress !== field.value.trim())
+        R.saveFeatures({
+          ...current,
+          deliveryAddress: field.value.trim(),
+          deliveryChecks: {},
+        });
+    };
+    view.replaceChildren(
+      label,
+      element(
+        "p",
+        "Адрес хранится на устройстве. Пока автоматическая проверка недоступна, проверьте его на сайте сервиса и сохраните результат здесь.",
+      ),
+    );
+    for (const shop of R.shops) {
+      const candidates = zones
+        .map((zone) => zone.split("|"))
+        .filter(([name, zone]) => name === shop && zone)
+        .map(([, zone]) => zone);
+      if (!Object.hasOwn(R.express, shop) && !candidates.length) continue;
+      const check = state.deliveryChecks?.[shop];
+      const card = element("div", null, { className: "express-card" });
+      card.append(element("h3", shop));
+      if (R.express[shop])
+        card.append(
+          element("a", "Проверить адрес на сайте", {
+            href: R.express[shop],
+            target: "_blank",
+            rel: "noopener noreferrer",
+          }),
+        );
+      const status = !address
+        ? "Укажите адрес"
+        : check?.available === false
+          ? "По вашей проверке доставка недоступна"
+          : check?.available === true &&
+              candidates.includes(check.zone) &&
+              isCurrentCheck(check.date, today)
+            ? "Зона для адреса подтверждена"
+            : candidates.length
+              ? "Зона для адреса не подтверждена"
+              : "Разрешённого каталога или зоны пока нет";
+      card.append(element("p", status));
+      if (address) {
+        const zone = picker(
+          [
+            ["", "Выберите подтверждённую зону"],
+            ...candidates.map((id) => [id, id]),
+          ],
+          check?.zone || "",
+          "Зона · " + shop,
+        );
+        const confirm = (available) => {
+          const current = R.features();
+          if (current.deliveryAddress !== address) return;
+          R.saveFeatures({
+            ...current,
+            deliveryChecks: {
+              ...current.deliveryChecks,
+              [shop]: {
+                address,
+                zone: available ? zone.value : "",
+                available,
+                date: today,
+              },
+            },
+          });
+        };
+        if (candidates.length) {
+          const ok = button("Доставка подтверждена", () => confirm(true));
+          ok.disabled = !zone.value;
+          zone.onchange = () => {
+            ok.disabled = !zone.value;
+          };
+          card.append(zone, ok);
+        }
+        card.append(button("По адресу не доставляет", () => confirm(false)));
+      }
+      view.append(card);
+    }
+  }
+
+  function isCurrentCheck(date, today) {
+    const age = window.RationMarket.dayAge(date, today);
+    return age >= 0 && age <= 7;
+  }
+
+  function renderShoppingPlan(view, recommendation, today) {
+    const orders = recommendation?.orders || [];
+    window.rationShoppingPlan = orders.filter(
+      ({ point }) => point.channel !== "delivery",
+    );
     const state = R.features();
+    for (const order of orders) {
+      const point = order.point;
+      const lines = recommendation.rows.filter(
+        ({ price }) => window.RationMarket.pointKey(price) === order.key,
+      );
+      order.items = lines.map(
+        (row) => products[row.id].name + " · " + row.packs + " уп.",
+      );
+      const card = section(
+        point.shop + " · " + window.RationMarket.channels[point.channel],
+      );
+      card.classList.add("market-order");
+      if (point.channel === "delivery") card.classList.add("express-card");
+      if (window.RationRetail)
+        card.prepend(window.RationRetail.badge(point.shop, "selected"));
+      if (point.channel !== "delivery" && point.address)
+        card.append(element("p", point.address));
+      card.append(
+        element(
+          "p",
+          "Товары " +
+            money(order.merchandise) +
+            " · сборы " +
+            money(order.fee) +
+            " · итого " +
+            money(order.merchandise + order.fee - order.discount),
+        ),
+      );
+      for (const row of lines) {
+        const key = [today, order.key, row.id, row.packs].join("|");
+        const done = element("input", null, {
+          type: "checkbox",
+          checked: !!state.marketBought?.[key],
+        });
+        done.setAttribute("aria-label", "Куплено: " + products[row.id].name);
+        done.onchange = () => {
+          const next = R.features();
+          const bought = Object.fromEntries(
+            Object.entries(next.marketBought || {}).filter(([id]) =>
+              id.startsWith(today + "|"),
+            ),
+          );
+          if (done.checked) bought[key] = true;
+          else delete bought[key];
+          R.saveFeatures({ ...next, marketBought: bought });
+        };
+        const label = element("label");
+        label.append(done, products[row.id].name + " · " + row.packs + " уп.");
+        card.append(label, quoteLine(row, today, []));
+      }
+      view.append(card);
+    }
+    if (window.rationShoppingPlan.length)
+      view.append(
+        element("a", "Показать план на карте", {
+          href: "#stores",
+          className: "control-link",
+        }),
+      );
+    dispatchEvent(new Event("ration-shopping-plan"));
+  }
+
+  function renderBasket() {
+    const saved = R.features();
+    const state = {
+      ...saved,
+      region: saved.region || "Москва",
+      storeKeys: [],
+      autonomous: true,
+      physicalStores: window.rationShoppingArea || saved.physicalStores,
+    };
     const M = window.RationMarket;
     const ready = { ...R.read("ration5-extra", {}).ready };
     const today = R.date();
@@ -871,9 +1061,12 @@
       priceStatus.startsWith("Загрузка"),
     );
     $("marketRecommendation").replaceChildren();
+    window.rationShoppingPlan = [];
     $("marketArea").textContent =
-      [state.region, state.locality].filter(Boolean).join(" · ") ||
-      "Район не выбран";
+      (state.physicalStores?.center?.label || "Рассказовка, Москва") +
+      " · " +
+      ((state.physicalStores?.radius || 2000) / 1000).toLocaleString("ru-RU") +
+      " км";
     $("marketUpdated").textContent = "Подтверждённый снимок ещё не опубликован";
     $("marketCoverage").textContent = "0%";
     $("marketTotal").textContent = "Нет оценки";
@@ -882,45 +1075,7 @@
       ...livePrices,
       ...M.receiptOffers(window.rationDiary, state),
     ].filter(({ productId }) => products[productId]);
-    const choices = $("marketStores");
-    const scoped = all.filter(
-      (row) =>
-        ["retail", "pickup"].includes(row.channel) &&
-        M.scoped(row, { ...state, storeKeys: [] }),
-    );
-    const pointOptions = new Map(
-      scoped.map((row) => [M.pointKey(row), M.pointLabel(row)]),
-    );
-    if (JSON.stringify([...pointOptions]) !== choices.dataset.options) {
-      choices.dataset.options = JSON.stringify([...pointOptions]);
-      choices.replaceChildren(
-        element("legend", "Точки с коммерческими предложениями"),
-      );
-      if (!pointOptions.size)
-        choices.append(
-          element(
-            "p",
-            "Для этой зоны пока нет цен розницы или самовывоза. Физические магазины доступны в разделе «Магазины рядом».",
-          ),
-        );
-      for (const [key, label] of pointOptions) {
-        const input = element("input", null, {
-          type: "checkbox",
-          checked: state.storeKeys.includes(key),
-        });
-        input.onchange = () => {
-          const next = R.features();
-          next.storeKeys = [
-            ...next.storeKeys.filter((value) => value !== key),
-            ...(input.checked ? [key] : []),
-          ];
-          R.saveFeatures(next);
-        };
-        const field = element("label");
-        field.append(input, label);
-        choices.append(field);
-      }
-    }
+    renderDelivery(state, all, today);
     const history = $("marketHistory");
     history.replaceChildren(element("summary", "История цен в выбранной зоне"));
     const historic = all
@@ -944,6 +1099,7 @@
     const verified = all.filter(
       (row) =>
         row.service?.promo &&
+        row.service.promo.audience !== "new" &&
         row.service.promo.validUntil >= today &&
         M.scoped(row, state),
     );
@@ -993,6 +1149,27 @@
     );
     const result = M.optimize(basket, confirmed, state);
     const recommendation = result.recommendation;
+    const strategies = [
+      ["savings", "Максимальная экономия"],
+      ["balance", "Баланс"],
+      ["single", "Максимальное удобство"],
+    ];
+    const strategyView = element("div", null, { className: "segments" });
+    for (const [mode, title] of strategies) {
+      const plan =
+        mode === state.marketMode
+          ? result
+          : M.optimize(basket, confirmed, { ...state, marketMode: mode });
+      const action = button(
+        title +
+          (plan.recommendation
+            ? " · " + money(plan.recommendation.total)
+            : " · нет расчёта"),
+        () => R.saveFeatures({ ...R.features(), marketMode: mode }),
+      );
+      action.setAttribute("aria-pressed", String(mode === state.marketMode));
+      strategyView.append(action);
+    }
     const estimate = M.optimize(
       basket,
       actual.filter(
@@ -1026,8 +1203,10 @@
       ? money(recommendation.total)
       : "Нет оценки";
     $("marketArea").textContent =
-      [state.region, state.locality].filter(Boolean).join(" · ") ||
-      "Район не выбран";
+      (state.physicalStores?.center?.label || "Рассказовка, Москва") +
+      " · " +
+      ((state.physicalStores?.radius || 2000) / 1000).toLocaleString("ru-RU") +
+      " км";
     const timestamp = livePrices
       .map((row) => row.receivedAt)
       .filter(Boolean)
@@ -1041,7 +1220,10 @@
       : "Подтверждённый снимок ещё не опубликован";
     const coverage = M.purchaseCoverage(basket, actual, state);
     const recommendationView = $("marketRecommendation");
-    recommendationView.replaceChildren(element("h3", "Рекомендация"));
+    recommendationView.replaceChildren(
+      element("h3", "Рекомендация"),
+      strategyView,
+    );
     recommendationView.append(
       element("p", "Покрытие актуальными ценами: " + coverage + "%."),
     );
@@ -1153,6 +1335,29 @@
         ),
       );
     }
+    if (recommendation) {
+      recommendationView.append(
+        element(
+          "p",
+          "Остаток недельного бюджета: " +
+            money(state.budget - recommendation.total),
+        ),
+      );
+      const alternative = result.stores
+        .filter((store) => store.total > recommendation.total)
+        .sort((a, b) => a.total - b.total)[0];
+      if (alternative)
+        recommendationView.append(
+          element(
+            "p",
+            "Экономия " +
+              money(alternative.total - recommendation.total) +
+              " относительно полной корзины: " +
+              alternative.label,
+          ),
+        );
+    }
+    renderShoppingPlan(recommendationView, recommendation, today);
     $("catalogStatus").after(recommendationView);
     for (const shop of R.shops) {
       const groups = stores.filter((store) => store.key.startsWith(shop + "|"));
@@ -1167,6 +1372,12 @@
               total === null ? "unavailable" : "idle",
             ),
           );
+        if (Object.hasOwn(R.express, shop)) {
+          card.classList.add("express-card");
+          card.append(
+            element("p", "Экспресс-доставка · условия зависят от адреса"),
+          );
+        }
         card.append(
           element(
             "p",
@@ -1482,6 +1693,8 @@
             "receivedAt",
             "channel",
             "storeId",
+            "deliveryZone",
+            "offerAudience",
             "address",
             "lat",
             "lon",
@@ -1530,7 +1743,11 @@
       buyMode.append(option);
     }
     const settings = element("details", null, { id: "marketSettings" });
-    settings.append(element("summary", "Район, магазины и бюджет"), form);
+    settings.append(
+      element("summary", "Район, доставка и бюджет"),
+      form,
+      element("section", null, { id: "marketDelivery" }),
+    );
     const display = section(
       "Анализ закупки",
       zone,
@@ -1572,7 +1789,7 @@
       section(
         "Сравнить магазины",
         element("p", null, { id: "catalogStatus" }),
-        element("fieldset", null, { id: "marketStores" }),
+
         element("fieldset", null, { id: "marketPromos", hidden: true }),
         element("div", null, { id: "marketRecommendation", role: "status" }),
         element("div", null, { id: "storeResults" }),
@@ -1713,6 +1930,7 @@
   paintNav();
   document.addEventListener("change", refresh);
   addEventListener("ration-personal-ready", refresh);
+  addEventListener("ration-shopping-area", refresh);
   addEventListener("ration-legacy-plan", displayPlan);
   let pending = false;
   addEventListener("ration-store", () => {

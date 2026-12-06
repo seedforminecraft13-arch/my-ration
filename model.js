@@ -7,7 +7,17 @@
     "ration8-features",
   ];
   const storageKey = "ration8-local";
-  const shops = ["Дикси", "Пятёрочка", "Перекрёсток", "Магнит"];
+  const express = {
+    Самокат: "https://samokat.ru/",
+    "Яндекс Лавка": "https://lavka.yandex.ru/",
+  };
+  const shops = [
+    "Дикси",
+    "Пятёрочка",
+    "Перекрёсток",
+    "Магнит",
+    ...Object.keys(express),
+  ];
   const read = (key, fallback) =>
     JSON.parse(store.getItem(key) ?? JSON.stringify(fallback));
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -308,6 +318,8 @@
       marketMode: "savings",
       purchaseMode: "auto",
       physicalStores: {},
+      deliveryAddress: "",
+      deliveryChecks: {},
       portions: 1,
       alternatives: false,
       stopPenalty: 50,
@@ -541,6 +553,14 @@
       const channel = row.channel || "city";
       if (
         !["city", "delivery", "pickup", "retail"].includes(channel) ||
+        (Object.hasOwn(express, row.shop) &&
+          !["delivery", "city"].includes(channel)) ||
+        (row.deliveryZone != null &&
+          (channel !== "delivery" ||
+            typeof row.deliveryZone !== "string" ||
+            !/^[a-z0-9_-]{1,80}$/i.test(row.deliveryZone))) ||
+        (row.offerAudience != null &&
+          !["all", "personal", "new"].includes(row.offerAudience)) ||
         (["retail", "pickup"].includes(channel) &&
           (!row.storeId || !row.address)) ||
         (row.receivedAt &&
@@ -596,7 +616,9 @@
               promo.discount < 0 ||
               !Number.isFinite(promo.minimum) ||
               promo.minimum < 0 ||
-              !validDate(promo.validUntil)))
+              !validDate(promo.validUntil) ||
+              (promo.audience != null &&
+                !["all", "personal", "new"].includes(promo.audience))))
         )
           throw Error("Неверные условия доставки или самовывоза");
       }
@@ -779,6 +801,7 @@
     structuredReceipt,
     fiscalQR,
     shops,
+    express,
     validatePrices,
     missingBasket,
     compareBasket,
