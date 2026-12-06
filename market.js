@@ -32,7 +32,9 @@
   const pointLabel = (row) =>
     [
       row.shop,
-      row.address || row.storeId || channels[row.channel || "city"],
+      row.channel === "delivery"
+        ? channels.delivery
+        : row.address || row.storeId || channels[row.channel || "city"],
     ].join(" · ");
   const dayAge = (day, today) =>
     (Date.parse(today) - Date.parse(day)) / 86400000;

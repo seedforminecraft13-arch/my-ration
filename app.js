@@ -938,8 +938,22 @@
       if (point.channel === "delivery") card.classList.add("express-card");
       if (window.RationRetail)
         card.prepend(window.RationRetail.badge(point.shop, "selected"));
-      if (point.channel !== "delivery" && point.address)
-        card.append(element("p", point.address));
+      if (point.channel !== "delivery" && point.address) {
+        const locator = window.RationStoreLocator;
+        const origin =
+          window.rationShoppingArea?.center ||
+          state.physicalStores?.center ||
+          locator?.home;
+        const distance =
+          locator?.coordinates(point) && origin
+            ? " · " +
+              Math.round(locator.distance(origin, point)).toLocaleString(
+                "ru-RU",
+              ) +
+              " м по прямой"
+            : "";
+        card.append(element("p", point.address + distance));
+      }
       card.append(
         element(
           "p",
