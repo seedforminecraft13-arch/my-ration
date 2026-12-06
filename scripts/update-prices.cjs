@@ -1,5 +1,21 @@
 const fs = require("node:fs/promises");
-const { validatePrices } = require("../model.js");
+const { validatePrices, addDays, date } = require("../model.js");
+
+const key = (row) =>
+  JSON.stringify([
+    row.feed,
+    row.shop,
+    row.region,
+    row.channel,
+    row.storeId,
+    row.sku,
+    row.productId,
+    row.packQuantity,
+    row.conditions,
+    row.price,
+    row.date,
+    row.validUntil,
+  ]);
 
 async function main() {
   const { sources } = JSON.parse(
@@ -11,6 +27,7 @@ async function main() {
     return;
   }
   const collected = [];
+  const observed = new Date().toISOString();
   for (const { url, permission } of sources) {
     const source = new URL(url);
     if (
@@ -27,14 +44,37 @@ async function main() {
     });
     if (!response.ok)
       throw Error(source.hostname + ": HTTP " + response.status);
-    collected.push(...validatePrices(await response.json()));
+    collected.push(
+      ...validatePrices(await response.json()).map((row) => ({
+        ...row,
+        receivedAt: row.receivedAt || observed,
+        feed: source.href,
+        historical: false,
+      })),
+    );
   }
-  collected.sort((a, b) =>
-    JSON.stringify(a).localeCompare(JSON.stringify(b), "ru"),
+  const existing = validatePrices(
+    JSON.parse(await fs.readFile("prices.json", "utf8")),
+  );
+  const recent = addDays(date(), -90);
+  const versions = new Map(
+    existing
+      .filter((row) => row.date >= recent)
+      .map((row) => [key(row), { ...row, historical: true }]),
+  );
+  for (const row of collected) {
+    const previous = versions.get(key(row));
+    versions.set(key(row), {
+      ...row,
+      receivedAt: previous?.receivedAt || row.receivedAt,
+    });
+  }
+  const prices = [...versions.values()].sort((a, b) =>
+    key(a).localeCompare(key(b), "ru"),
   );
   await fs.writeFile(
     "prices.json",
-    JSON.stringify({ version: 1, prices: collected }, null, 2) + "\n",
+    JSON.stringify({ version: 1, prices }, null, 2) + "\n",
   );
 }
 main().catch((error) => {

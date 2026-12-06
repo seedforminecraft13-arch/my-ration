@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "8.0.0";
+let revision = "9.0.0";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("8.0.0", revision);
+      bytes = bytes.toString().replace("9.0.0", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "8.0.0";
+  revision = "9.0.0";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -145,12 +145,10 @@ async function testBrowser(name, url) {
     await page.locator('.bottom a[href="#shopping"]').click();
     await page.getByLabel("Регион закупок").fill("Москва");
     await page.getByLabel("Бюджет на неделю, ₽").fill("1701");
-    assert.equal(
-      await page
-        .getByLabel("Бюджет на неделю, ₽")
-        .evaluate((input) => input.checkValidity()),
-      false,
-    );
+    await page.getByRole("button", { name: "Сохранить настройки" }).click();
+    await page
+      .getByText("Максимальный бюджет должен быть не ниже базового.")
+      .waitFor();
     await page.getByLabel("Бюджет на неделю, ₽").fill("1500");
     await page.getByRole("button", { name: "Сохранить настройки" }).click();
     assert.match(
@@ -229,8 +227,13 @@ async function testBrowser(name, url) {
     await page.getByLabel("Магазин", { exact: true }).fill("Дикси");
     await page.getByLabel("Продукт холодильника").selectOption("6");
     await page.getByLabel("Прибавить к остатку").fill("8");
-    await page.getByRole("button", { name: "Подтвердить чек" }).click();
-    await page.getByText(/91,80/).first().waitFor({ state: "attached" });
+    await Promise.all([
+      page.waitForEvent("framenavigated", {
+        predicate: (frame) => frame === page.mainFrame(),
+      }),
+      page.getByRole("button", { name: "Подтвердить чек" }).click(),
+    ]);
+    await page.waitForLoadState();
     assert.equal(
       await page.evaluate(() => Ration.features().receipts.length),
       1,
@@ -274,25 +277,196 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "8.0.1";
+    revision = "9.0.1";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
         .then((reg) => reg.update())
         .then(() => true),
     );
-    await page
-      .getByRole("button", { name: "Обновить", exact: true })
-      .click({ timeout: 20000 });
+    await Promise.all([
+      page.waitForEvent("framenavigated", {
+        predicate: (frame) => frame === page.mainFrame(),
+      }),
+      page
+        .getByRole("button", { name: "Обновить", exact: true })
+        .click({ timeout: 20000 }),
+    ]);
     await page.waitForFunction(() =>
       caches
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-8.0.1") &&
-            !keys.includes("my-ration-titanium-8.0.0"),
+            keys.includes("my-ration-titanium-9.0.1") &&
+            !keys.includes("my-ration-titanium-9.0.0"),
         ),
     );
+    await page.waitForLoadState();
+    await page.evaluate(() => (location.hash = "stockpage"));
+    await page
+      .getByRole("heading", { name: "Холодильник", exact: true })
+      .waitFor();
+    await page.locator("#s15").fill("20");
+    await page.locator("#s15").blur();
+    await page.evaluate(() => (location.hash = "studio"));
+    await page.getByLabel("Рецепт Kitchen Studio").selectOption("Овсяная каша");
+    await page
+      .locator("#studio9")
+      .getByRole("button", { name: "Завершить и списать", exact: true })
+      .click();
+    await page.getByText("Расход записан. Готовые порции добавлены.").waitFor();
+    assert.equal(await page.locator("#s6").inputValue(), "7");
+    assert.equal(await page.locator("#s15").inputValue(), "11");
+    await page.evaluate(() => (location.hash = "shopping"));
+    await page.getByText(/готовые порции учтены на сегодня/).waitFor();
+    await page.evaluate(() => (location.hash = "studio"));
+    await page
+      .getByRole("button", { name: "Отменить последнее списание", exact: true })
+      .click();
+    await page.getByText("Списание отменено.").waitFor();
+    assert.equal(await page.locator("#s6").inputValue(), "8");
+    await page.evaluate(() => (location.hash = "diary"));
+    await page.getByText("Учтённые чеки", { exact: true }).click();
+    await Promise.all([
+      page.waitForEvent("framenavigated", {
+        predicate: (frame) => frame === page.mainFrame(),
+      }),
+      page
+        .getByRole("button", { name: "Отменить импорт", exact: true })
+        .click(),
+    ]);
+    await page.waitForLoadState();
+    await page.waitForFunction(() => Ration.features().receipts.length === 0);
+    assert.equal(await page.locator("#s6").inputValue(), "");
+    await page.evaluate(() => (location.hash = "stockpage"));
+    const barcode = await page.evaluate(() => {
+      const left = [
+        "0001101",
+        "0011001",
+        "0010011",
+        "0111101",
+        "0100011",
+        "0110001",
+        "0101111",
+        "0111011",
+        "0110111",
+        "0001011",
+      ];
+      const g = left.map((bits) =>
+        bits
+          .split("")
+          .map((c) => (c === "1" ? "0" : "1"))
+          .reverse()
+          .join(""),
+      );
+      const r = left.map((bits) =>
+        bits
+          .split("")
+          .map((c) => (c === "1" ? "0" : "1"))
+          .join(""),
+      );
+      const parity = [
+        "LLLLLL",
+        "LLGLGG",
+        "LLGGLG",
+        "LLGGGL",
+        "LGLLGG",
+        "LGGLLG",
+        "LGGGLL",
+        "LGLGLG",
+        "LGLGGL",
+        "LGGLGL",
+      ];
+      const code = "4601234567893";
+      const flags = parity[Number(code[0])];
+      const bits =
+        "000000000000101" +
+        [...code.slice(1, 7)]
+          .map((digit, i) => (flags[i] === "L" ? left : g)[Number(digit)])
+          .join("") +
+        "01010" +
+        [...code.slice(7)].map((digit) => r[Number(digit)]).join("") +
+        "101000000000000";
+      const canvas = document.createElement("canvas");
+      canvas.width = bits.length * 4;
+      canvas.height = 170;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "black";
+      [...bits].forEach((value, i) => {
+        if (value === "1") ctx.fillRect(i * 4, 20, 4, 125);
+      });
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await page.getByLabel("Штрихкод из фото").setInputFiles({
+      name: "ean13.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(barcode, "base64"),
+    });
+    await page
+      .getByText("Код считан. Найдите товар или добавьте вручную.")
+      .waitFor();
+    assert.equal(
+      await page.getByLabel("Штрихкод", { exact: true }).inputValue(),
+      "4601234567893",
+    );
+    await page
+      .getByLabel("Новый товар", { exact: true })
+      .fill("Тестовый кефир");
+    await page.getByLabel("Количество", { exact: true }).first().fill("2");
+    await page
+      .getByRole("button", { name: "Сохранить партии", exact: true })
+      .click();
+    await page.getByText(/Тестовый кефир · 2 шт/).click();
+    for (const action of ["Открыл", "Заморозил", "Разморозил"]) {
+      await page.getByRole("button", { name: action, exact: true }).click();
+      await page.getByText(/Тестовый кефир · 2 шт/).click();
+    }
+    await page.getByRole("button", { name: "Выбросил", exact: true }).click();
+    await page.evaluate(() => (location.hash = "waste"));
+    await page.getByText(/выброшено: 1/).waitFor();
+    await page.evaluate(() => (location.hash = "personal"));
+    await page.getByLabel("Тема", { exact: true }).selectOption("light");
+    await page
+      .getByRole("button", { name: "Сохранить профиль", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === "light",
+    );
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const route of [
+      "home",
+      "menu",
+      "shopping",
+      "stockpage",
+      "recipes",
+      "diary",
+      "studio",
+      "personal",
+      "waste",
+      "profile",
+      "smart",
+      "budget",
+      "kitchen",
+    ]) {
+      await page.evaluate((route) => (location.hash = route), route);
+      await page.locator("#" + route).waitFor();
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        "Overflow in " + route,
+      );
+      assert.equal(
+        await page.locator(".page:visible").count(),
+        1,
+        "Visible page count in " + route,
+      );
+    }
     assert.deepEqual(errors, []);
     console.log(
       name +

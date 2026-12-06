@@ -1,12 +1,20 @@
-const CACHE = "my-ration-titanium-8.0.0";
+const CACHE = "my-ration-titanium-9.0.0";
 const ROOT = new URL("./", self.location);
 const SHELL = [
   "index.html",
   "titanium.css",
   "model.js",
+  "inventory.js",
+  "inventory-ui.js",
+  "vendor/zxing.min.js",
   "recipes.js",
+  "custom-recipes.js",
   "legacy.js",
   "app.js",
+  "market.js",
+  "refined.js",
+  "kitchen-studio.js",
+  "intelligence.js",
   "receipts.js",
   "manifest.webmanifest",
   "icon-192.png",
@@ -58,7 +66,12 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || !request.url.startsWith(ROOT.href)) return;
-  if (request.mode === "navigate") {
+  if (
+    request.mode === "navigate" &&
+    [ROOT.pathname, new URL("index.html", ROOT).pathname].includes(
+      new URL(request.url).pathname,
+    )
+  ) {
     event.respondWith(
       caches.open(CACHE).then((cache) => cache.match(local("index.html"))),
     );

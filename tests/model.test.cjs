@@ -95,13 +95,13 @@ test("quotes only complete, current, region-matched baskets and buys whole packa
   const basket = [{ id: "7", quantity: 14 }];
   assert.deepEqual(
     R.compareBasket(basket, rows, "Москва", "2026-12-06").map((r) => r.total),
-    [140, null, null],
+    [140, null, null, null],
   );
   assert.deepEqual(
     R.compareBasket(basket, rows, "Москва", "2026-12-06", true).map(
       (r) => r.total,
     ),
-    [140, null, 100],
+    [140, null, 100, null],
   );
   assert.throws(() =>
     R.validatePrices({

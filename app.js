@@ -87,7 +87,21 @@
     return node;
   }
 
-  window.RationUI = { $, products, element, picker, button, money };
+  window.RationUI = {
+    $,
+    products,
+    element,
+    picker,
+    button,
+    money,
+    displayPlan,
+    recipeEquipment: needDevices,
+    marketRows: () => [
+      ...R.features().manualPrices,
+      ...livePrices,
+      ...window.RationMarket.receiptOffers(window.rationDiary, R.features()),
+    ],
+  };
 
   function findRecipe(name) {
     return [...document.querySelectorAll(".cook")].find(
@@ -100,6 +114,10 @@
     link.onclick = () => {
       const card = findRecipe(name);
       document.querySelectorAll("#recipesFilter input").forEach((input) => {
+        if (input.type === "search") {
+          input.value = "";
+          input.dispatchEvent(new Event("input"));
+        }
         if (input.checked) {
           input.checked = false;
           input.dispatchEvent(new Event("change"));
@@ -117,7 +135,7 @@
   function datePlan(day, state) {
     const start = R.store.getItem("ration-start") || R.date();
     const offset = Math.round((Date.parse(day) - Date.parse(start)) / 86400000);
-    const weekday = (new Date(day + "T12:00:00").getDay() + 6) % 7;
+    const weekday = (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
     const fallback =
       window.rationDiary.swaps[offset] ||
       presets[offset] ||
@@ -188,14 +206,24 @@
       ["dinner", "Ужин"],
     ]) {
       if (!plan[slot]) continue;
-      const row = element("span", label + " · ", { className: "meal" });
+      const row = element(
+        "span",
+        label +
+          (state.preferences.times?.[slot]
+            ? " " + state.preferences.times[slot]
+            : "") +
+          " · ",
+        { className: "meal" },
+      );
       row.append(recipeLink(plan[slot]));
       target.append(row);
     }
     if (!target.childNodes.length)
       target.textContent = "Добавьте блюдо в план на сегодня.";
     $("homeDate").textContent = dateLabel(today);
-    $("homeBudget").textContent = money(state.budget);
+    if ($("homeBudget").textContent !== money(state.budget))
+      $("homeBudget").textContent = money(state.budget);
+    $("homeMaxBudget").textContent = money(state.maxBudget);
     $("budgetAmount").textContent = money(state.budget);
     const photo = names.indexOf(plan.dinner || plan.lunch || plan.breakfast);
     $("todayCard").style.setProperty(
@@ -209,7 +237,7 @@
       ? "Готовые порции · " +
         ready.map(([name, count]) => name + " × " + count).join(", ")
       : "";
-    const suggestions = names
+    const defaultSuggestions = names
       .filter(
         (name) =>
           canCook(name, state) &&
@@ -223,6 +251,11 @@
           (window.rationDiary.ratings[b] || 0) -
             (window.rationDiary.ratings[a] || 0),
       );
+    const suggestions = window.RationPersonal
+      ? window.RationPersonal.rank(state)
+          .filter((entry) => entry.available === entry.total)
+          .map((entry) => entry.name)
+      : defaultSuggestions;
     const box = $("homeSuggestions");
     box.replaceChildren(element("h2", "Можно приготовить"));
     if (!suggestions.length)
@@ -278,7 +311,7 @@
     40: [20, 145, 21, 5.5, 1.5],
     41: [20, 403, 25, 33, 1.3],
   };
-  window.rationNutrition = (name) =>
+  const typicalNutrition = (name) =>
     Object.entries(window.rationRecipes[name] || {})
       .reduce(
         (sum, [id, quantity]) => {
@@ -292,12 +325,24 @@
       )
       .map(Math.round);
 
+  window.rationNutrition = (name) => {
+    const custom = R.features().customRecipes[name];
+    if (custom?.nutrition?.length === 4) return custom.nutrition;
+    if (
+      Object.keys(window.rationRecipes[name] || {}).some((id) => !typical[id])
+    )
+      return null;
+    return typicalNutrition(name);
+  };
+
   function recipeFacts(card, state) {
     const name = card.dataset.recipe;
     const quantity = Number(card.querySelector(".qty").value) || 1;
-    const [kcal, protein, fat, carbs] = window
-      .rationNutrition(name)
-      .map((value) => value * quantity);
+    const nutrients = window.rationNutrition(name);
+    const [kcal, protein, fat, carbs] = (nutrients || []).map((value) =>
+      Math.round(value * quantity),
+    );
+    const inventory = RationInventory.inventory(state);
     const receiptPrices = window.rationDiary.prices.filter(
       (row) =>
         row.productId != null &&
@@ -306,6 +351,19 @@
     );
     const rates = Object.entries(window.rationRecipes[name]).map(
       ([id, amount]) => {
+        let remaining = amount * quantity,
+          inventoryCost = 0,
+          known = true;
+        for (const batch of inventory.batches
+          .filter((row) => row.productId === id && RationInventory.usable(row))
+          .sort(RationInventory.fefo)) {
+          if (remaining <= 0) break;
+          const part = Math.min(remaining, batch.quantity);
+          if (!Number.isFinite(batch.unitCost)) known = false;
+          else inventoryCost += part * batch.unitCost;
+          remaining = R.round(remaining - part);
+        }
+        if (known && remaining === 0) return inventoryCost / quantity;
         const purchase = receiptPrices
           .filter((row) => row.productId === id)
           .sort((a, b) => b.date.localeCompare(a.date))
@@ -330,7 +388,9 @@
         return price ? (amount * price.price) / price.packQuantity : null;
       },
     );
-    const text = `Оценка на ${quantity} порц. · ${kcal} ккал · Б ${protein} г · Ж ${fat} г · У ${carbs} г`;
+    const text = nutrients
+      ? `Оценка на ${quantity} порц. · ${kcal} ккал · Б ${protein} г · Ж ${fat} г · У ${carbs} г`
+      : "Укажите КБЖУ своего рецепта";
     const cost = rates.includes(null)
       ? "Себестоимость появится, когда известны цены всех ингредиентов."
       : "Себестоимость ингредиентов · " +
@@ -342,11 +402,19 @@
     const filters = $("recipesFilter");
     const onlyFavorites = element("input", null, { type: "checkbox" });
     const onlyEquipment = element("input", null, { type: "checkbox" });
+    const search = element("input", null, {
+      type: "search",
+      placeholder: "Найти рецепт",
+    });
+    search.setAttribute("aria-label", "Поиск рецептов");
+    filters.append(search);
+    search.oninput = update;
     function update() {
       const state = R.features();
       for (const card of document.querySelectorAll(".cook")) {
         const name = card.dataset.recipe;
         card.closest("details").hidden =
+          !R.normalize(name).includes(R.normalize(search.value)) ||
           (onlyFavorites.checked && !state.favorites[name]) ||
           (onlyEquipment.checked && !canCook(name, state));
       }
@@ -367,7 +435,8 @@
       photo.setAttribute("aria-label", "Иллюстрация · " + name);
       const position = names.indexOf(name);
       photo.style.backgroundPosition = `${(position % 5) * 25}% ${Math.floor(position / 5) * 50}%`;
-      card.closest("details").querySelector("summary").after(photo);
+      if (position < 15)
+        card.closest("details").querySelector("summary").after(photo);
       const facts = element("p", null, { className: "recipe-facts" });
       const warning = element("p", null, { className: "equipment-warning" });
       const favorite = button("", () => {
@@ -397,30 +466,46 @@
 
   function renderBasket() {
     const state = R.features();
+    const M = window.RationMarket;
     const ready = { ...R.read("ration5-extra", {}).ready };
     const today = R.date();
     const days = Array.from({ length: 7 }, (_, index) => {
       const day = R.addDays(today, index);
-      const meals = Object.values(datePlan(day, state));
-      return [
-        day,
-        day !== today
-          ? meals
-          : meals.filter((name) => {
-              if (!(ready[name] > 0)) return true;
-              ready[name]--;
-              return false;
-            }),
-      ];
+      const meals = Object.values(datePlan(day, state)).map((name) => {
+        const used =
+          day === today
+            ? Math.min(state.portions, Number(ready[name]) || 0)
+            : 0;
+        if (used) ready[name] -= used;
+        return { name, portions: state.portions - used };
+      });
+      return [day, meals];
     });
-    const basket = R.missingBasket(days, window.rationRecipes, (id, day) =>
-      R.stockAvailable(id, 0, day) ? Number(products[id].input.value) : 0,
+    const inventory = RationInventory.inventory(state);
+    const simulation = RationInventory.simulate(inventory);
+    const basket = R.missingBasket(
+      days,
+      window.rationRecipes,
+      null,
+      simulation.reserve,
     );
+    for (const [id, min] of Object.entries(inventory.minimums)) {
+      if (!products[id]) continue;
+      const deficit = R.round(
+        Math.max(0, min - simulation.available(id, days.at(-1)[0])),
+      );
+      if (!deficit) continue;
+      const item = basket.find((row) => row.id === id);
+      if (item) item.quantity = R.round(item.quantity + deficit);
+      else basket.push({ id, quantity: deficit });
+    }
     $("basketDates").textContent =
       dateLabel(today) +
       " — " +
       dateLabel(days.at(-1)[0]) +
-      " · по 1 порции на приём, готовые порции учтены на сегодня";
+      " · порций на приём: " +
+      state.portions +
+      " · готовые порции учтены на сегодня";
     const list = $("basketItems");
     list.replaceChildren(
       ...basket.map(({ id, quantity }) =>
@@ -438,9 +523,66 @@
       list.append(
         element("li", "По выбранному меню докупать ничего не нужно."),
       );
+
     const view = $("storeResults");
     view.replaceChildren();
     $("catalogStatus").textContent = priceStatus;
+    $("catalogStatus").classList.toggle(
+      "catalog-pending",
+      priceStatus.startsWith("Загрузка"),
+    );
+    $("marketRecommendation").replaceChildren();
+    const all = [
+      ...state.manualPrices,
+      ...livePrices,
+      ...M.receiptOffers(window.rationDiary, state),
+    ].filter(({ productId }) => products[productId]);
+    const choices = $("marketStores");
+    const scoped = all.filter(
+      (row) =>
+        ["retail", "pickup"].includes(row.channel) &&
+        M.scoped(row, { ...state, storeKeys: [] }),
+    );
+    const pointOptions = new Map(
+      scoped.map((row) => [M.pointKey(row), M.pointLabel(row)]),
+    );
+    if (JSON.stringify([...pointOptions]) !== choices.dataset.options) {
+      choices.dataset.options = JSON.stringify([...pointOptions]);
+      choices.replaceChildren(element("legend", "Торговые точки"));
+      if (!pointOptions.size)
+        choices.append(
+          element("p", "Подтверждённых точек в выбранной зоне пока нет."),
+        );
+      for (const [key, label] of pointOptions) {
+        const input = element("input", null, {
+          type: "checkbox",
+          checked: state.storeKeys.includes(key),
+        });
+        input.onchange = () => {
+          const next = R.features();
+          next.storeKeys = [
+            ...next.storeKeys.filter((value) => value !== key),
+            ...(input.checked ? [key] : []),
+          ];
+          R.saveFeatures(next);
+        };
+        const field = element("label");
+        field.append(input, label);
+        choices.append(field);
+      }
+    }
+    const history = $("marketHistory");
+    history.replaceChildren(element("summary", "История цен в выбранной зоне"));
+    const historic = all
+      .filter((row) => M.scoped(row, state))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    if (!historic.length)
+      history.append(
+        element("p", "В выбранной зоне ещё нет подтверждённых цен."),
+      );
+    for (const row of historic.slice(0, 100))
+      history.append(priceLine(row, today));
+
     if (!basket.length || !state.region) {
       if (!state.region)
         view.append(
@@ -448,62 +590,242 @@
         );
       return;
     }
-    const rows = R.compareBasket(
-      basket,
-      [...state.manualPrices, ...livePrices],
-      state.region,
-      today,
-      $("usePromotions").checked,
+    const promoBox = $("marketPromos");
+    const verified = all.filter(
+      (row) =>
+        row.service?.promo &&
+        row.service.promo.validUntil >= today &&
+        M.scoped(row, state),
     );
-    const complete = rows.filter((entry) => entry.total !== null);
-    const best = Math.min(...complete.map((entry) => entry.total));
-    for (const { shop, total, rows: items } of rows) {
-      const card = section(shop);
-      if (total === null)
-        card.append(
+    const listed = new Map(verified.map((row) => [M.pointKey(row), row]));
+    const promoKeys = JSON.stringify(
+      [...listed].map(([key, row]) => [key, row.service.promo.code]),
+    );
+    if (promoBox.dataset.keys !== promoKeys) {
+      promoBox.dataset.keys = promoKeys;
+      promoBox.replaceChildren(element("legend", "Подтверждённые промокоды"));
+      promoBox.hidden = !listed.size;
+      for (const [key, row] of listed) {
+        const { promo } = row.service;
+        const input = element("input", null, {
+          type: "checkbox",
+          checked: state.enabledPromos[key] === promo.code,
+        });
+        const label = element(
+          "label",
+          M.pointLabel(row) +
+            " · " +
+            promo.code +
+            " · " +
+            money(promo.discount) +
+            " до " +
+            promo.validUntil,
+        );
+        label.className = "market-check";
+        label.append(input);
+        input.onchange = () => {
+          const next = R.features();
+          if (input.checked) next.enabledPromos[key] = promo.code;
+          else delete next.enabledPromos[key];
+          R.saveFeatures(next);
+        };
+        promoBox.append(label);
+      }
+    }
+    const actual = M.eligibleOffers(all, state, today);
+    const stale = M.eligibleOffers(all, state, today, true);
+    const { stores, recommendation } = M.optimize(basket, actual, state);
+    const coverage = M.quote(basket, actual, state.alternatives).coverage;
+    const recommendationView = $("marketRecommendation");
+    recommendationView.replaceChildren(element("h3", "Рекомендация"));
+    recommendationView.append(
+      element("p", "Покрытие актуальными ценами: " + coverage + "%."),
+    );
+    if (recommendation) {
+      recommendationView.append(
+        element(
+          "p",
+          money(recommendation.total) +
+            " · точек или каналов: " +
+            recommendation.stores,
+          { className: "big" },
+        ),
+      );
+      if (recommendation.rows.some(({ price }) => price?.channel === "city"))
+        recommendationView.append(
           element(
             "p",
-            "Неполная корзина · без цены " +
-              items.filter((item) => !item.price).length +
-              " из " +
-              items.length,
+            "Оценка по общегородскому каталогу. Цена конкретной точки не подтверждена.",
           ),
         );
-      else
-        card.append(
+      if (
+        recommendation.rows.some(({ price }) =>
+          ["delivery", "pickup"].includes(price?.channel),
+        )
+      )
+        recommendationView.append(
           element(
             "p",
-            money(total) +
-              (total === best && complete.length > 1
-                ? " · минимальная полная стоимость"
-                : "") +
-              (total > 1700
-                ? " · выше лимита"
-                : total > state.budget
-                  ? " · выше бюджета"
-                  : " · в бюджете"),
-            { className: "big" },
+            "Сборы: " +
+              money(recommendation.fee) +
+              " · промокоды: −" +
+              money(recommendation.discount),
           ),
         );
+      if (state.marketMode === "balance")
+        recommendationView.append(
+          element(
+            "p",
+            "При сравнении каждая дополнительная точка получает вес " +
+              money(state.stopPenalty) +
+              ".",
+          ),
+        );
+      if (recommendation.total > state.budget) {
+        recommendationView.append(
+          element(
+            "p",
+            recommendation.total > state.maxBudget
+              ? "Корзина превышает максимальный бюджет по имеющимся предложениям. Выберите более доступные блюда или уменьшите число порций."
+              : "Корзина выше базового бюджета, но укладывается в максимальный.",
+          ),
+        );
+        recommendationView.append(
+          element("a", "Скорректировать меню", { href: "#menu" }),
+        );
+      }
       const details = element("details");
-      details.append(element("summary", "Позиции и источники"));
-      for (const { id, price, packs } of items) {
-        const line = element("p", products[id].name + " · ");
-        if (!price) line.append("нет актуальной цены");
-        else
+      details.append(element("summary", "Почему выбраны эти позиции"));
+      for (const entry of recommendation.rows)
+        details.append(quoteLine(entry, today, []));
+      recommendationView.append(details);
+    } else {
+      recommendationView.append(
+        element(
+          "p",
+          state.marketMode === "single"
+            ? "Нет отдельной розничной точки или доставки с полной корзиной."
+            : "Цен для полной рекомендации пока недостаточно. Исторические цены показаны отдельно.",
+        ),
+      );
+    }
+    $("catalogStatus").after(recommendationView);
+    for (const shop of R.shops) {
+      const groups = stores.filter((store) => store.key.startsWith(shop + "|"));
+      if (!groups.length)
+        groups.push({ ...M.quote(basket, []), label: shop, key: "" });
+      for (const { label, total, coverage, rows, problem } of groups) {
+        const card = section(label);
+        card.append(
+          element(
+            "p",
+            total === null
+              ? "Неполная корзина · " + coverage + "% покрытия"
+              : money(total) +
+                  " · 100% покрытия" +
+                  (total <= state.budget ? " · в бюджете" : ""),
+            { className: total === null ? "" : "big" },
+          ),
+        );
+        if (problem) card.append(element("p", problem));
+        const details = element("details");
+        details.append(element("summary", "Позиции и источники"));
+        for (const entry of rows)
+          details.append(
+            quoteLine(
+              entry,
+              today,
+              stale.filter((row) => row.shop === shop),
+            ),
+          );
+        card.append(details);
+        view.append(card);
+      }
+    }
+  }
+
+  function priceLine(row, today) {
+    const M = window.RationMarket;
+    const unit = M.unitPrice(row);
+    const observed =
+      row.receivedAt && Number.isFinite(Date.parse(row.receivedAt))
+        ? new Intl.DateTimeFormat("ru-RU", {
+            dateStyle: "short",
+            timeStyle: "short",
+            timeZone: "Europe/Moscow",
+          }).format(new Date(row.receivedAt)) + " МСК"
+        : row.date + " (время не указано)";
+    const line = element(
+      "p",
+      [
+        row.name || products[row.productId]?.name,
+        row.shop,
+        M.channels[row.channel || "city"],
+        row.address,
+        money(row.price),
+        unit && money(unit.value) + "/" + unit.unit,
+        observed,
+        M.dayAge(row.date, today) + " дн.",
+        row.conditions,
+        row.validUntil && "до " + row.validUntil,
+        row.origin === "receipt"
+          ? "подтверждённый локальный чек"
+          : row.origin === "catalog"
+            ? "публичный каталог"
+            : "ручной импорт",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    if (row.source) {
+      try {
+        const link = new URL(row.source);
+        if (link.protocol === "https:" && !link.username && !link.password) {
           line.append(
-            `${packs} уп. × ${money(price.price)} · ${price.date} · ${price.conditions}${price.validUntil ? " до " + price.validUntil : ""} · ${price.origin === "catalog" ? "публичный каталог" : "ручной импорт, без автоматической проверки"} · `,
+            " · ",
             element("a", "Источник", {
-              href: price.source,
+              href: link.href,
               target: "_blank",
               rel: "noopener noreferrer",
             }),
           );
-        details.append(line);
+        }
+      } catch {
+        /* Invalid imported links are omitted. */
       }
-      card.append(details);
-      view.append(card);
     }
+    return line;
+  }
+
+  function quoteLine({ id, price, packs, substitute }, today, old) {
+    const box = element("div", null, { className: "quote-line" });
+    box.append(
+      element(
+        "strong",
+        products[id].name +
+          (price ? " · " + packs + " уп." : " · нет актуальной цены"),
+      ),
+    );
+    if (price) {
+      if (substitute)
+        box.append(
+          element(
+            "p",
+            "Замена: " + (price.name || products[price.productId].name),
+          ),
+        );
+      box.append(priceLine(price, today));
+    } else {
+      const previous = old
+        .filter((row) => row.productId === id)
+        .sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (previous)
+        box.append(
+          element("p", "Последняя подтверждённая цена:"),
+          priceLine(previous, today),
+        );
+    }
+    return box;
   }
 
   function installShopping() {
@@ -515,41 +837,134 @@
       value: state.region,
       placeholder: "Например, Москва",
     });
-    const budget = element("input", null, {
-      required: true,
-      type: "number",
-      min: 1,
-      max: 1700,
-      step: 1,
-      value: state.budget,
-    });
-    for (const [label, input] of [
-      ["Регион закупок", region],
-      ["Бюджет на неделю, ₽", budget],
-    ]) {
-      const field = element("label", label);
-      field.append(input);
-      form.append(field);
-    }
-    form.append(element("button", "Сохранить настройки", { type: "submit" }));
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      R.saveFeatures({
-        ...R.features(),
-        region: region.value.trim(),
-        budget: Number(budget.value),
+    const numeric = (value, min, max, step = 1) =>
+      element("input", null, {
+        required: true,
+        type: "number",
+        value,
+        min,
+        max,
+        step,
       });
-      renderBasket();
-      renderHome();
-      $("priceImportStatus").textContent = "Настройки сохранены.";
-    };
+    const budget = numeric(state.budget, 1, 100000);
+    const maxBudget = numeric(state.maxBudget, 1, 100000);
+    const areaType = picker(
+      [
+        ["metro", "Станция метро"],
+        ["district", "Район"],
+        ["county", "Административный округ"],
+      ],
+      state.areaType,
+      "Тип территории",
+    );
+    const locality = element("input", null, {
+      value: state.locality,
+      maxLength: 100,
+      placeholder: "Например, Рассказовка",
+    });
+    locality.setAttribute("list", "areaOptions");
+    const suggestions = element("datalist", null, { id: "areaOptions" });
+    areaType.onchange = () =>
+      suggestions.replaceChildren(
+        ...window.RationMarket.regions[areaType.value].map((value) =>
+          element("option", null, { value }),
+        ),
+      );
+    areaType.onchange();
+    const radius = numeric(state.radius, 0.1, 30, 0.1);
+    const portions = numeric(state.portions, 1, 10);
+    const stopPenalty = numeric(state.stopPenalty, 0, 1000);
+    const mode = picker(
+      [
+        ["savings", "Максимальная экономия"],
+        ["single", "Один магазин"],
+        ["balance", "Баланс"],
+      ],
+      state.marketMode,
+      "Стратегия закупки",
+    );
     const promo = element("input", null, {
       type: "checkbox",
       id: "usePromotions",
+      checked: state.promotions,
     });
-    const promoLabel = element("label");
-    promoLabel.append(promo, " Учитывать цены с условиями акций");
-    promo.onchange = renderBasket;
+    const alternatives = element("input", null, {
+      type: "checkbox",
+      checked: state.alternatives,
+    });
+    const loyalty = Object.fromEntries(
+      R.shops.map((shop) => [
+        shop,
+        element("input", null, {
+          type: "checkbox",
+          checked: !!state.loyalty[shop],
+        }),
+      ]),
+    );
+    for (const [text, input] of [
+      ["Регион закупок", region],
+      ["Тип территории", areaType],
+      ["Район, округ или станция", locality],
+      ["Радиус около Рассказовки, км", radius],
+      ["Бюджет на неделю, ₽", budget],
+      ["Максимальный бюджет, ₽", maxBudget],
+      ["Порций на приём пищи", portions],
+      ["Стратегия закупки", mode],
+      ["Вес дополнительной точки, ₽", stopPenalty],
+      ["Учитывать акции", promo],
+      ["Учитывать указанные в каталоге замены", alternatives],
+      ...Object.entries(loyalty).map(([shop, input]) => [
+        "Есть карта " + shop,
+        input,
+      ]),
+    ]) {
+      const field = element("label", text);
+      if (input.type === "checkbox") field.className = "market-check";
+      field.append(input);
+      form.append(field);
+    }
+    const near = button("Рядом с метро Рассказовка", () => {
+      region.value = "Москва";
+      areaType.value = "metro";
+      areaType.onchange();
+      locality.value = "Рассказовка";
+      form.requestSubmit();
+    });
+    form.prepend(near, suggestions);
+    form.append(element("button", "Сохранить настройки", { type: "submit" }));
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (Number(budget.value) > Number(maxBudget.value)) {
+        $("priceImportStatus").textContent =
+          "Максимальный бюджет должен быть не ниже базового.";
+        return;
+      }
+      const current = R.features();
+      const sameArea =
+        current.region === region.value.trim() &&
+        current.locality === locality.value.trim() &&
+        current.areaType === areaType.value &&
+        current.radius === Number(radius.value);
+      R.saveFeatures({
+        ...current,
+        region: region.value.trim(),
+        locality: locality.value.trim(),
+        areaType: areaType.value,
+        radius: Number(radius.value),
+        budget: Number(budget.value),
+        maxBudget: Number(maxBudget.value),
+        portions: Number(portions.value),
+        stopPenalty: Number(stopPenalty.value),
+        promotions: promo.checked,
+        alternatives: alternatives.checked,
+        marketMode: mode.value,
+        storeKeys: sameArea ? current.storeKeys : [],
+        loyalty: Object.fromEntries(
+          Object.entries(loyalty).map(([shop, input]) => [shop, input.checked]),
+        ),
+      });
+      $("priceImportStatus").textContent = "Настройки сохранены.";
+    };
     const importer = element("input", null, {
       type: "file",
       accept: ".json,application/json",
@@ -560,6 +975,7 @@
       try {
         const file = importer.files[0];
         if (!file) return;
+        if (file.size > 4000000) throw Error("Файл цен слишком большой");
         const prices = R.validatePrices(JSON.parse(await file.text())).map(
           (row) => ({ ...row, origin: "manual" }),
         );
@@ -574,6 +990,11 @@
             row.date,
             row.packQuantity,
             row.conditions,
+            row.storeId,
+            row.channel,
+            row.sku,
+            row.receivedAt,
+            row.price,
           ]);
         next.manualPrices = [
           ...new Map(
@@ -605,6 +1026,23 @@
             "validUntil",
             "conditions",
             "source",
+            "barcode",
+            "service",
+            "receivedAt",
+            "channel",
+            "storeId",
+            "address",
+            "lat",
+            "lon",
+            "metro",
+            "district",
+            "county",
+            "name",
+            "sku",
+            "size",
+            "unit",
+            "loyalty",
+            "substitutes",
           ],
           products: Object.fromEntries(
             Object.entries(products).map(([id, { name, unit }]) => [
@@ -627,10 +1065,14 @@
       section(
         "Сравнить магазины",
         element("p", null, { id: "catalogStatus" }),
-        promoLabel,
+        element("fieldset", null, { id: "marketStores" }),
+        element("fieldset", null, { id: "marketPromos", hidden: true }),
+        element("div", null, { id: "marketRecommendation", role: "status" }),
         element("div", null, { id: "storeResults" }),
         importLabel,
         exportSchema,
+        element("details", null, { id: "marketHistory" }),
+        element("section", null, { id: "marketAnalytics" }),
       ),
     );
   }
@@ -650,6 +1092,7 @@
       try {
         const file = event.target.files[0];
         if (!file) return;
+        if (file.size > 5000000) throw Error("Резервная копия слишком большая");
         const next = R.importBackup(JSON.parse(await file.text()));
         if (confirm("Заменить текущие данные резервной копией?")) {
           R.store.commit(next, true);
@@ -679,7 +1122,12 @@
     element("p", null, { id: "homeDate", className: "eyebrow" }),
   );
   todayCard.id = "todayCard";
-  home.querySelector("h1").after(todayCard);
+  home
+    .querySelector("h1")
+    .after(
+      element("p", "Titanium Intelligence", { className: "refined-edition" }),
+      todayCard,
+    );
   home.querySelector(".hero strong").id = "homeBudget";
   todayCard.append(element("p", null, { id: "homeReady" }));
   home
@@ -737,34 +1185,8 @@
     section(
       "Сроки и готовые порции",
       element("a", "Записать срок годности", { href: "#smart" }),
-      element("p", null, { id: "customStock" }),
     ),
   );
-  function updateCustomStock() {
-    const view = $("customStock");
-    view.replaceChildren();
-    for (const [key, { name, quantity, unit }] of Object.entries(
-      R.features().customStock,
-    )) {
-      const amount = element("input", null, {
-        type: "number",
-        min: 0,
-        step: "any",
-        value: quantity,
-      });
-      amount.setAttribute("aria-label", "Остаток: " + name);
-      amount.onchange = () => {
-        if (!amount.checkValidity() || amount.value === "") return;
-        const data = R.features();
-        data.customStock[key].quantity = Number(amount.value);
-        R.saveFeatures(data);
-      };
-      const label = element("label", name + " · " + unit);
-      label.append(amount);
-      view.append(label);
-    }
-  }
-  updateCustomStock();
   installShopping();
   setupBackup();
 
@@ -778,6 +1200,7 @@
   addEventListener("hashchange", paintNav);
   paintNav();
   document.addEventListener("change", refresh);
+  addEventListener("ration-personal-ready", refresh);
   addEventListener("ration-legacy-plan", displayPlan);
   let pending = false;
   addEventListener("ration-store", () => {
@@ -806,7 +1229,10 @@
     .catch(() => {
       priceStatus = "Каталог недоступен. Можно использовать локальный импорт.";
     })
-    .finally(refresh);
+    .finally(() => {
+      refresh();
+      dispatchEvent(new Event("ration-catalog"));
+    });
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker
       .register("./sw.js")

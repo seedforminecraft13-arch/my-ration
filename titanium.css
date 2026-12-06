@@ -349,3 +349,359 @@ article > h1 {
   margin: 8px 0 0;
   color: var(--muted);
 }
+
+/* Refined Edition */
+:root {
+  --titanium: #d9e0e9;
+  --line: #393d47;
+}
+#todayCard {
+  background: linear-gradient(133deg, #262a32, #14161b 48%, #101013);
+  border-radius: 28px;
+  min-height: clamp(280px, 48vw, 365px);
+}
+#todayCard::after {
+  transform: translateY(var(--hero-y, 0px)) scale(1.09);
+}
+#todayCard::before {
+  background: linear-gradient(90deg, #181a1f 0%, #181a1fa0 48%, #14161a16 95%);
+}
+#todayCard h2 {
+  font-size: clamp(34px, 9vw, 68px);
+  font-weight: 710;
+}
+.eyebrow {
+  letter-spacing: 0.14em;
+}
+.refined-edition {
+  margin: -13px 0 22px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+}
+.today-actions a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+.home .tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(148px, 50%, 220px);
+  grid-template-columns: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  padding: 4px 3px 13px;
+  scrollbar-width: thin;
+  scrollbar-color: #575f6b transparent;
+}
+.home .tiles a {
+  scroll-snap-align: start;
+  min-height: 132px;
+}
+.carousel-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 4px;
+}
+.carousel-controls h2 {
+  flex: 1;
+  margin: 0;
+}
+.carousel-controls button {
+  min-width: 44px;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.38;
+  background: linear-gradient(
+    112deg,
+    transparent 37%,
+    #fff 48%,
+    #dfe5ec 53%,
+    transparent 62%
+  );
+  transform: translateX(-80%);
+}
+.market-check,
+#shopping8 form label.market-check,
+#marketStores label {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+#marketStores {
+  border: 1px solid var(--line);
+  min-width: 0;
+  border-radius: 14px;
+  margin: 12px 0;
+}
+#marketStores label {
+  min-height: 44px;
+}
+#marketRecommendation:not(:empty) {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.quote-line {
+  border-top: 1px solid var(--line);
+  padding-block: 8px;
+}
+.quote-line p {
+  margin: 4px 0;
+}
+#marketHistory p {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+#catalogStatus.catalog-pending {
+  position: relative;
+  overflow: hidden;
+}
+#catalogStatus.catalog-pending::after {
+  content: "";
+  display: block;
+  height: 8px;
+  margin: 6px 0;
+  width: 65%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #2c3037, #4e5662, #2c3037);
+  background-size: 200% 100%;
+}
+.photo-dialog {
+  box-sizing: border-box;
+  width: min(94vw, 560px);
+  max-height: 80vh;
+  overflow: auto;
+  border: 1px solid #57616f;
+  border-radius: 18px;
+  padding: 18px;
+  background: #14161a;
+  color: var(--text);
+}
+.photo-dialog::backdrop {
+  background: #050609c9;
+}
+.photo-dialog .dish-photo {
+  aspect-ratio: 1;
+  max-height: 420px;
+}
+.dish-photo[role="button"] {
+  cursor: zoom-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refined-appear {
+    animation: refined-appear 0.52s cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+  .hero::before {
+    animation: titanium-sheen 8s 1.4s 1 both;
+  }
+  .photo-dialog[open] {
+    animation: refined-appear 0.24s ease-out both;
+  }
+  .photo-dialog[open]::backdrop {
+    animation: drop-in 0.24s ease-out both;
+  }
+  details[open] > :is(.dish-photo, .guide, .cook) {
+    animation: refined-appear 0.32s ease-out both;
+  }
+  #catalogStatus.catalog-pending::after {
+    animation: catalog-loading 1.25s linear infinite;
+  }
+  #weightchart svg polyline {
+    animation: drop-in 0.55s ease-out both;
+  }
+}
+@keyframes refined-appear {
+  from {
+    opacity: 0.25;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes titanium-sheen {
+  0%,
+  16% {
+    transform: translateX(-80%);
+  }
+  44%,
+  100% {
+    transform: translateX(80%);
+  }
+}
+@keyframes catalog-loading {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #todayCard::after {
+    transform: scale(1.09);
+  }
+}
+
+#inventory9 label,
+#studio9 label,
+#personal9 label,
+#customRecipes form label,
+#marketAnalytics label {
+  display: grid;
+  gap: 5px;
+  margin-block: 8px;
+}
+#inventory9 form,
+#studio9 fieldset,
+#personal9 form,
+#customRecipes form,
+#marketAnalytics {
+  min-width: 0;
+}
+#inventory9 label input:not([type="checkbox"]),
+#inventory9 label select,
+#studio9 label select,
+#studio9 label input:not([type="checkbox"]),
+#personal9 form :is(input:not([type="checkbox"]), select, textarea),
+#customRecipes form :is(input, select, textarea),
+#marketAnalytics :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  min-width: 0;
+}
+#inventory9 video {
+  width: 100%;
+  max-height: 320px;
+  border-radius: 12px;
+}
+#inventory9 button,
+#studio9 button {
+  margin-right: 5px;
+}
+#studio9 .studio-actions {
+  position: sticky;
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  z-index: 3;
+  background: var(--panel);
+  padding: 7px;
+  border-radius: 12px;
+}
+#studio9 .studio-actions button {
+  min-height: 50px;
+}
+#studio9 ol {
+  padding-left: 1.55rem;
+}
+#timerpanel.studio-suppressed,
+.focus-cooking .bottom {
+  display: none;
+}
+.focus-cooking #studio9 .studio-actions {
+  bottom: env(safe-area-inset-bottom);
+}
+#weightchart progress,
+#waste9 progress {
+  width: 100%;
+  accent-color: #b9c9de;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius-card: 20px;
+}
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+.quick-actions a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#personal9 .inline-check {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#personal9 fieldset,
+#studio9 fieldset {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#recipesFilter input[type="search"] {
+  grid-column: 1/-1;
+  width: 100%;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e9ecf0;
+  --panel: #f8f9fb;
+  --line: #b8c0ca;
+  --text: #161d27;
+  --muted: #4e5867;
+  --titanium: #475466;
+}
+:root[data-theme="light"]
+  :is(section, details, .tiles a, .receipt-row, .plan-day) {
+  background: linear-gradient(140deg, #fff, #edf0f4);
+  box-shadow: 0 10px 24px #2634490d;
+}
+:root[data-theme="light"]
+  :is(button, input:not([type="checkbox"]), textarea, select, .photo-dialog) {
+  background: #fdfeff;
+  color: var(--text);
+  border-color: #8794a5;
+}
+:root[data-theme="light"] :is(.bottom, .update-notice) {
+  background: #f7f9fbed;
+  color: var(--text);
+}
+:root[data-theme="light"] .bottom a[aria-current="page"] {
+  background: #d8e0ec;
+  color: #111b29;
+}
+:root[data-theme="light"] .recipe-facts {
+  color: #354254;
+}
+:root[data-theme="light"] #todayCard {
+  color: #f8f9fc;
+  background: #1b1f26;
+}
+:root[data-theme="light"] #todayCard :is(.eyebrow, #alerts) {
+  color: #d5dde9;
+}
+:root[data-theme="light"] .home .hero {
+  background: linear-gradient(120deg, #fafbfe, #bdc6d1 53%, #e0e5ec);
+}

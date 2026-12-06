@@ -3,6 +3,7 @@
   const R = Ration;
   const tools = $("receiptTools");
   const gallery = $("receiptPhoto");
+  gallery.multiple = true;
   const camera = element("input", null, { type: "file", accept: "image/*" });
   camera.setAttribute("capture", "environment");
   const cameraLabel = element("label", "Снять на камеру");
@@ -33,7 +34,32 @@
     maxLength: 100,
   });
   const rows = element("div");
+  const discount = element("input", null, {
+    type: "number",
+    min: 0,
+    step: 0.01,
+  });
+  const loyalty = element("input", null, { type: "checkbox" });
+  const receiptRegion = element("input", null, {
+    value: R.features().region,
+    maxLength: 100,
+    placeholder: "Например, Москва",
+  });
+  const abbreviations = {
+    мол: "молоко",
+    молок: "молоко",
+    греч: "гречка",
+    мак: "макароны",
+    морк: "морковь",
+    яйц: "яйца",
+    кур: "курица",
+    карт: "картофель",
+    том: "томаты",
+    сахарпесок: "сахар",
+  };
   let photoUrl = "";
+  let photoUrls = [];
+  let declaredTotal = null;
   let photoHash = "";
   let generation = 0;
   let scriptLoad;
@@ -47,7 +73,10 @@
   }
 
   function matchProduct(name) {
-    const normalized = R.normalize(name);
+    const normalized = R.normalize(name)
+      .split(" ")
+      .map((word) => abbreviations[word] || word)
+      .join(" ");
     if (!normalized) return "";
     const matches = Object.entries(products).filter(([, product]) =>
       (" " + normalized + " ").includes(" " + R.normalize(product.name) + " "),
@@ -79,8 +108,24 @@
       required: true,
       value: item.total ?? "",
     });
+    const measure = element("input", null, {
+      maxLength: 20,
+      value: item.measure ?? "",
+      placeholder: "кг, л, шт.",
+    });
+    const price = element("input", null, {
+      type: "number",
+      min: 0,
+      step: 0.01,
+      value:
+        item.listedUnitPrice ??
+        (item.total != null && item.quantity
+          ? Math.round((item.total / item.quantity) * 100) / 100
+          : ""),
+    });
     const options = [
       ["", "Отдельный продукт"],
+      ["expense", "Только расходы"],
       ...Object.entries(products).map(([id, entry]) => [
         id,
         entry.name + " · " + entry.unit,
@@ -88,7 +133,9 @@
     ];
     const product = picker(
       options,
-      matchProduct(name.value),
+      /(?:пакет|батаре|салфет|бытов|моющ|зажигал|доставк)/i.test(name.value)
+        ? "expense"
+        : matchProduct(name.value),
       "Продукт холодильника",
     );
     const stockAmount = element("input", null, {
@@ -100,10 +147,10 @@
     const amountLabel = label("Прибавить к остатку", stockAmount);
     const remove = button("Убрать позицию", () => row.remove());
     const update = () => {
-      amountLabel.hidden = !product.value;
-      stockAmount.required = !!product.value;
+      amountLabel.hidden = !products[product.value];
+      stockAmount.required = !!products[product.value];
       stockAmount.value = "";
-      if (product.value)
+      if (products[product.value])
         amountLabel.firstChild.textContent =
           "Прибавить к остатку, " + products[product.value].unit;
     };
@@ -112,6 +159,8 @@
     row.append(
       label("Название", name),
       label("Количество в чеке", quantity),
+      label("Единица из чека", measure),
+      label("Цена за единицу, ₽", price),
       label("Сумма строки, ₽", total),
       label("Сопоставить с запасами", product),
       amountLabel,
@@ -122,8 +171,11 @@
       name: name.value.trim(),
       quantity: Number(quantity.value),
       total: Number(total.value),
-      productId: product.value || null,
-      stockAmount: product.value
+      measure: measure.value.trim(),
+      listedUnitPrice: price.value === "" ? null : Number(price.value),
+      expenseOnly: product.value === "expense",
+      productId: products[product.value] ? product.value : null,
+      stockAmount: products[product.value]
         ? Number(stockAmount.value)
         : Number(quantity.value),
     });
@@ -138,8 +190,10 @@
   }
 
   const raw = element("textarea", null, { rows: 6 });
-  const parse = () => {
-    const found = R.parseReceipt(raw.value);
+  const apply = (found) => {
+    declaredTotal = found.declaredTotal ?? null;
+    discount.value = found.discount ?? "";
+    loyalty.checked = !!found.loyalty;
     if (found.shop) shop.value = found.shop;
     if (found.day) day.value = found.day;
     if (found.fiscal) fiscal.value = found.fiscal;
@@ -149,7 +203,72 @@
     status.textContent = found.items.length
       ? "Найдено строк: " + found.items.length + ". Сверьте их с чеком."
       : "Строки не распознаны. Добавьте позиции вручную.";
+    if (declaredTotal !== null)
+      status.textContent += " Итог по чеку: " + money(declaredTotal) + ".";
   };
+
+  const parse = () => apply(R.parseReceipt(raw.value));
+  const electronic = element("input", null, {
+    type: "file",
+    accept: ".json,.txt,application/json,text/plain",
+  });
+  electronic.onchange = async () => {
+    try {
+      const file = electronic.files[0];
+      if (!file) return;
+      if (file.size > 2000000) throw Error("Файл чека слишком большой");
+      const text = await file.text();
+      const found =
+        /\.json$/i.test(file.name) || /^\s*[\[{]/.test(text)
+          ? R.structuredReceipt(JSON.parse(text))
+          : R.parseReceipt(text);
+      generation++;
+      photoHash = "";
+      photoUrls.forEach((url) => URL.revokeObjectURL(url));
+      photoUrls = [];
+      photoUrl = "";
+      preview.hidden = true;
+      run.disabled = true;
+      raw.value = /\.json$/i.test(file.name) ? "" : text;
+      shop.value = "";
+      day.value = R.date();
+      fiscal.value = "";
+      apply(found);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      electronic.value = "";
+    }
+  };
+
+  async function preparePhoto(source) {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const scale = Math.min(
+      2,
+      2300 / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+    const canvas = element("canvas", null, {
+      width: Math.max(1, Math.floor(image.naturalWidth * scale)),
+      height: Math.max(1, Math.floor(image.naturalHeight * scale)),
+    });
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < frame.data.length; i += 4) {
+      const gray =
+        0.299 * frame.data[i] +
+        0.587 * frame.data[i + 1] +
+        0.114 * frame.data[i + 2];
+      const contrasted = (gray - 128) * 1.32 + 128;
+      frame.data[i] = frame.data[i + 1] = frame.data[i + 2] = contrasted;
+    }
+    ctx.putImageData(frame, 0, 0);
+    return canvas;
+  }
 
   function loadEngine() {
     if (window.Tesseract) return Promise.resolve();
@@ -171,7 +290,7 @@
     recognizing = true;
     run.disabled = true;
     const token = generation;
-    const source = photoUrl;
+    const sources = [...photoUrls];
     let worker;
     try {
       status.textContent = "Загрузка локального модуля…";
@@ -189,9 +308,13 @@
           }
         },
       });
-      const { data } = await worker.recognize(source);
-      if (token !== generation) return;
-      raw.value = data.text;
+      const texts = [];
+      for (const source of sources) {
+        const { data } = await worker.recognize(await preparePhoto(source));
+        if (token !== generation) return;
+        texts.push(data.text);
+      }
+      raw.value = texts.join("\n");
       parse();
     } catch {
       if (token === generation)
@@ -206,24 +329,36 @@
   run.disabled = true;
 
   async function pickPhoto(input) {
-    const file = input.files[0];
-    if (!file) return;
+    const files = [...input.files];
+    if (!files.length) return;
+    if (files.length > 5 || files.some((file) => file.size > 25000000)) {
+      status.textContent = "Выберите до пяти фото, каждое до 25 МБ.";
+      return;
+    }
     const token = ++generation;
     hashing = true;
     run.disabled = true;
     raw.value = "";
+    declaredTotal = null;
     shop.value = "";
     fiscal.value = "";
     day.value = R.date();
     rows.replaceChildren();
     addRow();
     photoHash = "";
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = URL.createObjectURL(file);
+    photoUrls.forEach((url) => URL.revokeObjectURL(url));
+    photoUrls = files.map((file) => URL.createObjectURL(file));
+    photoUrl = photoUrls[0];
     preview.src = photoUrl;
     preview.hidden = false;
     try {
-      const hash = await digest(await file.arrayBuffer());
+      const hashes = await Promise.all(
+        files.map(async (file) => digest(await file.arrayBuffer())),
+      );
+      const hash =
+        hashes.length === 1
+          ? hashes[0]
+          : await digest(new TextEncoder().encode(hashes.sort().join(":")));
       if (token !== generation) return;
       photoHash = hash;
       status.textContent = R.features().receipts.some(
@@ -249,6 +384,9 @@
     label("Магазин", shop),
     shops,
     label("Дата покупки", day),
+    label("Регион покупки", receiptRegion),
+    label("Скидка по чеку, ₽", discount),
+    label("Использована карта лояльности", loyalty),
     label("Фискальный номер (если указан)", fiscal),
     rows,
     button("Добавить позицию", () => addRow()),
@@ -260,7 +398,13 @@
     label("Текст для сверки", raw),
     button("Разобрать текст заново", parse),
   );
-  tools.append(run, disclosure, status, form);
+  tools.append(
+    run,
+    label("Электронный чек JSON или TXT", electronic),
+    disclosure,
+    status,
+    form,
+  );
   addRow();
 
   let committing = false;
@@ -279,6 +423,21 @@
       ) {
         throw Error("Укажите магазин, дату и хотя бы одну позицию.");
       }
+      const total =
+        items.reduce((sum, item) => sum + Math.round(item.total * 100), 0) /
+        100;
+      if (
+        declaredTotal !== null &&
+        Math.abs(total - declaredTotal) > 0.01 &&
+        !confirm(
+          "Итог строк " +
+            money(total) +
+            " отличается от итога чека " +
+            money(declaredTotal) +
+            ". Сохранить после сверки?",
+        )
+      )
+        return;
       const signatureInput = [
         R.normalize(shopName),
         day.value,
@@ -307,22 +466,46 @@
       );
       if (duplicate)
         throw Error("Этот чек уже учтён. Повторное сохранение остановлено.");
+      if (
+        items.some(
+          (item) =>
+            !Number.isFinite(item.stockAmount) ||
+            item.stockAmount <= 0 ||
+            !Number.isFinite(item.total) ||
+            item.total < 0 ||
+            !Number.isFinite(item.quantity) ||
+            item.quantity <= 0,
+        )
+      )
+        throw Error("Проверьте количество и сумму");
       const stock = R.read("ration-v5-units", window.rationSnapshot());
+      const stockChanges = new Map();
       const diary = R.read("ration7-data", { prices: [] });
       const id = globalThis.crypto?.randomUUID?.() || String(Date.now());
       for (const item of items) {
         if (item.productId) {
           const field = "s" + item.productId;
+          const movement = stockChanges.get(field) || {
+            quantity: 0,
+            unknown: stock[field] == null || stock[field] === "",
+          };
+          movement.quantity = R.round(movement.quantity + item.stockAmount);
+          stockChanges.set(field, movement);
           stock[field] = String(
             R.round((Number(stock[field]) || 0) + item.stockAmount),
           );
-        } else {
+        } else if (!item.expenseOnly) {
           const key = R.normalize(item.name);
-          const product = (state.customStock[key] ||= {
-            name: item.name,
-            unit: "ед. по чеку",
-            quantity: 0,
-          });
+          if (!Object.hasOwn(state.customStock, key))
+            state.customStock[key] = {
+              name: item.name,
+              unit: "ед. по чеку",
+              quantity: 0,
+            };
+          const product = state.customStock[key];
+          const movement = stockChanges.get("custom:" + key) || { quantity: 0 };
+          movement.quantity = R.round(movement.quantity + item.stockAmount);
+          stockChanges.set("custom:" + key, movement);
           product.quantity = R.round(product.quantity + item.stockAmount);
         }
         diary.prices.push({
@@ -333,12 +516,13 @@
           date: day.value,
           productId: item.productId,
           unitPrice: item.total / item.stockAmount,
+          stockAmount: item.stockAmount,
+          measure: item.measure,
+          listedUnitPrice: item.listedUnitPrice,
+          expenseOnly: item.expenseOnly,
           receiptId: id,
         });
       }
-      const total =
-        items.reduce((sum, item) => sum + Math.round(item.total * 100), 0) /
-        100;
       state.receipts.push({
         id,
         shop: shopName,
@@ -347,6 +531,11 @@
         photo: photoHash,
         signature,
         fiscal: fiscalId,
+        region: receiptRegion.value.trim(),
+        createdAt: new Date().toISOString(),
+        discount: discount.value === "" ? null : Number(discount.value),
+        loyalty: loyalty.checked,
+        stockChanges: Object.fromEntries(stockChanges),
       });
       R.store.commit({
         "ration-v5-units": JSON.stringify(stock),
@@ -364,12 +553,36 @@
   history.append(element("summary", "Учтённые чеки"));
   const saved = R.features().receipts;
   if (!saved.length) history.append(element("p", "История пока пуста."));
-  for (const record of [...saved].reverse())
-    history.append(
-      element(
-        "p",
-        record.date + " · " + record.shop + " · " + money(record.total),
-      ),
+  for (const record of [...saved].reverse()) {
+    const row = element(
+      "p",
+      record.date +
+        " · " +
+        record.shop +
+        " · " +
+        money(record.total) +
+        (record.discount ? " · скидка " + money(record.discount) : "") +
+        (record.loyalty ? " · карта лояльности" : ""),
     );
+    if (record.stockChanges)
+      row.append(
+        " ",
+        button("Отменить импорт", () => {
+          if (
+            !confirm(
+              "Отменить импорт чека и убрать добавленные им остатки и расходы?",
+            )
+          )
+            return;
+          try {
+            R.undoReceipt(record.id);
+            location.reload();
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        }),
+      );
+    history.append(row);
+  }
   tools.append(history);
 })();

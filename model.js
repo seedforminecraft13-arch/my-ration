@@ -7,7 +7,7 @@
     "ration8-features",
   ];
   const storageKey = "ration8-local";
-  const shops = ["Дикси", "Пятёрочка", "Перекрёсток"];
+  const shops = ["Дикси", "Пятёрочка", "Перекрёсток", "Магнит"];
   const read = (key, fallback) =>
     JSON.parse(store.getItem(key) ?? JSON.stringify(fallback));
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -28,8 +28,16 @@
     getItem(key) {
       return this.all()[key] ?? null;
     },
-    commit(changes, replace = false) {
-      const next = replace ? changes : { ...this.all(), ...changes };
+    commit(changes, replace = false, explicitInventory = false) {
+      const current = this.all();
+      let next = replace ? changes : { ...current, ...changes };
+      if (
+        !explicitInventory &&
+        root.RationInventory &&
+        (replace || "ration-v5-units" in changes || "ration7-data" in changes)
+      ) {
+        next = root.RationInventory.reconcile(replace ? next : current, next);
+      }
       root.localStorage.setItem(storageKey, JSON.stringify(next));
       root.dispatchEvent(new Event("ration-store"));
     },
@@ -55,6 +63,103 @@
           throw Error("Неверная структура данных");
         if (key === "ration-v5-units" && value.__units !== 5)
           throw Error("Неверный формат запасов");
+        if (
+          key === "ration-v5-units" &&
+          Object.entries(value).some(
+            ([field, amount]) =>
+              /^s\d+$/.test(field) &&
+              amount !== "" &&
+              (!["number", "string"].includes(typeof amount) ||
+                !Number.isFinite(Number(amount)) ||
+                Number(amount) < 0),
+          )
+        ) {
+          throw Error("Неверные остатки в копии");
+        }
+        if (key === "ration8-features") {
+          if (value.manualPrices != null)
+            validatePrices({ version: 1, prices: value.manualPrices });
+          if (
+            value.storeKeys != null &&
+            (!Array.isArray(value.storeKeys) ||
+              value.storeKeys.some((item) => typeof item !== "string"))
+          )
+            throw Error("Неверные торговые точки");
+          if (value.region != null && typeof value.region !== "string")
+            throw Error("Неверный регион");
+          for (const [field, min, max] of [
+            ["portions", 1, 10],
+            ["radius", 0.1, 30],
+            ["budget", 1, 100000],
+            ["maxBudget", 1, 100000],
+          ]) {
+            if (
+              value[field] != null &&
+              (!Number.isFinite(value[field]) ||
+                value[field] < min ||
+                value[field] > max)
+            )
+              throw Error("Неверные настройки закупок");
+          }
+        }
+        if (key === "ration8-features" && value.inventory != null) {
+          const inventory = value.inventory;
+          const arrayFields = ["batches", "places", "journal", "lists"];
+          if (
+            !inventory ||
+            typeof inventory !== "object" ||
+            Array.isArray(inventory) ||
+            arrayFields.some((field) => !Array.isArray(inventory[field])) ||
+            inventory.places.some(
+              (name) => typeof name !== "string" || !name.trim(),
+            ) ||
+            inventory.batches.some(
+              (batch) =>
+                !batch ||
+                typeof batch.id !== "string" ||
+                typeof batch.productId !== "string" ||
+                !Number.isFinite(batch.quantity) ||
+                batch.quantity < 0 ||
+                !inventory.places.includes(batch.place) ||
+                typeof batch.addedAt !== "string" ||
+                (batch.expiry && !validDate(batch.expiry)),
+            ) ||
+            inventory.lists.some(
+              (list) =>
+                !list ||
+                typeof list.name !== "string" ||
+                !Array.isArray(list.items),
+            ) ||
+            inventory.journal.some(
+              (entry) => !entry || !Number.isFinite(Date.parse(entry.date)),
+            ) ||
+            ["products", "minimums", "manuals"].some(
+              (field) =>
+                !inventory[field] ||
+                typeof inventory[field] !== "object" ||
+                Array.isArray(inventory[field]),
+            )
+          ) {
+            throw Error("Неверная структура партий и истории");
+          }
+        }
+        if (key === "ration8-features")
+          for (const field of [
+            "preferences",
+            "targetPrices",
+            "enabledPromos",
+            "favoriteProducts",
+            "preferredStores",
+            "customRecipes",
+            "loyalty",
+          ]) {
+            if (
+              value[field] != null &&
+              (typeof value[field] !== "object" || Array.isArray(value[field]))
+            ) {
+              throw Error("Неверная структура настроек");
+            }
+          }
         const arrays =
           {
             "ration5-extra": ["history", "weights"],
@@ -98,29 +203,45 @@
     return result;
   }
 
+  const moscowDate = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
   function date(day = new Date()) {
-    return [day.getFullYear(), day.getMonth() + 1, day.getDate()]
-      .map((part) => String(part).padStart(2, "0"))
-      .join("-");
+    return moscowDate.format(day);
   }
 
   function validDate(value) {
     return (
       typeof value === "string" &&
       /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-      date(new Date(value + "T12:00:00")) === value
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value
     );
   }
 
   function addDays(value, count) {
-    const day = new Date(value + "T12:00:00");
-    day.setDate(day.getDate() + count);
-    return date(day);
+    const day = new Date(value + "T12:00:00Z");
+    day.setUTCDate(day.getUTCDate() + count);
+    return day.toISOString().slice(0, 10);
   }
 
   function stockAvailable(id, quantity, day = date()) {
     const field = root.document.getElementById("s" + id);
     const expiry = read("ration7-data", {}).expiry?.[id];
+    if (field && field.value !== "" && root.RationInventory) {
+      const inventory = root.RationInventory.inventory();
+      if (inventory.batches.some((batch) => batch.productId === String(id))) {
+        return (
+          root.RationInventory.available(inventory, String(id), day) +
+            0.00001 >=
+          quantity
+        );
+      }
+    }
     return (
       !!field &&
       field.value !== "" &&
@@ -136,6 +257,24 @@
       equipment: {},
       region: "",
       budget: 1500,
+      maxBudget: 1700,
+      areaType: "metro",
+      locality: "",
+      radius: 3,
+      storeKeys: [],
+      loyalty: {},
+      promotions: false,
+      marketMode: "savings",
+      portions: 1,
+      alternatives: false,
+      stopPenalty: 50,
+      targetPrices: {},
+      enabledPromos: {},
+      favoriteProducts: {},
+      preferredStores: {},
+      preferences: {},
+      customRecipes: {},
+      theme: "dark",
       manualPrices: [],
       receipts: [],
       customStock: {},
@@ -167,10 +306,27 @@
     const discovered = text.match(/\b(\d{2})[./](\d{2})[./](\d{4})\b/);
     const day =
       discovered && `${discovered[3]}-${discovered[2]}-${discovered[1]}`;
+    const total = text.match(
+      /^(?:итого?|к оплате)\s*[:=]?\s*(\d+(?:[.,]\d{2}))/im,
+    );
+    const discount = text.match(
+      /(?:скидка|выгода)(?:\s+по\s+карте)?\s*[:=]?\s*(-?\d+[.,]\d{2})/i,
+    );
+    const loyalty =
+      /(?:карт[аеуы] (?:лояльности|покупателя)|по карте|бонус)/i.test(text);
     const items = [];
     let itemName = "";
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.trim();
+      const measure = line.match(
+        /(\d+(?:[.,]\d+)?)\s*(кг|литр|л|шт\.?)\s*[xх×*]/i,
+      );
+      const comparable = measure
+        ? line.replace(
+            /(\d+(?:[.,]\d+)?)\s*(?:кг|литр|л|шт\.?)\s*(?=[xх×*])/i,
+            "$1 ",
+          )
+        : line;
       if (!line) continue;
       if (
         /^(итог|сумма|налич|безнал|ндс|инн|скид|касс|фн\b|фд\b|фп|оплат|сдача|покупк|приход|спасибо|смена|адрес|чек|дата|место)/i.test(
@@ -181,10 +337,10 @@
         continue;
       }
       if (shops.some((name) => normalize(line) === normalize(name))) continue;
-      const qtyLine = line.match(
+      const qtyLine = comparable.match(
         /^(\d+(?:[.,]\d+)?)\s*(?:[xх×*])\s*(\d+[.,]\d{2})\s*(?:[=~]?\s*(\d+[.,]\d{2}))?\s*(?:₽|р\.?)?$/i,
       );
-      const inline = line.match(
+      const inline = comparable.match(
         /^(.+?\p{L}.*?)\s+(\d+(?:[.,]\d+)?)\s*[xх×*]\s*(\d+[.,]\d{2})(?:\s*=?\s*(\d+[.,]\d{2}))?$/u,
       );
       const single = line.match(
@@ -198,6 +354,14 @@
         items.push({
           name: inline?.[1] ?? itemName,
           quantity: num(quantity),
+          ...(measure
+            ? {
+                measure: measure[2]
+                  .toLowerCase()
+                  .replace(/^литр$/, "л")
+                  .replace(/^шт\.?$/, "шт."),
+              }
+            : {}),
           total: total
             ? num(total)
             : Math.round(num(quantity) * num(unitPrice) * 100) / 100,
@@ -215,6 +379,69 @@
       day: validDate(day) ? day : "",
       fiscal: fn && fd && fp ? `${fn}:${fd}:${fp}` : "",
       items,
+      ...(discount
+        ? { discount: Math.abs(Number(discount[1].replace(",", "."))) }
+        : {}),
+      ...(loyalty ? { loyalty } : {}),
+      ...(total ? { declaredTotal: Number(total[1].replace(",", ".")) } : {}),
+    };
+  }
+
+  function structuredReceipt(input) {
+    const row =
+      input?.document?.receipt ||
+      input?.receipt ||
+      input?.ticket?.document?.receipt ||
+      input;
+    if (
+      !row ||
+      (row.operationType != null && Number(row.operationType) !== 1) ||
+      !Array.isArray(row.items) ||
+      !row.items.length ||
+      row.items.length > 300
+    )
+      throw Error("Ожидается JSON электронного чека продажи");
+    const amount = (value) =>
+      Number.isSafeInteger(value) && value >= 0 ? value / 100 : null;
+    const items = row.items.map((item) => {
+      if (
+        !item ||
+        typeof item.name !== "string" ||
+        !item.name.trim() ||
+        item.name.length > 200 ||
+        !(Number(item.quantity) > 0) ||
+        !Number.isFinite(Number(item.quantity)) ||
+        amount(item.sum) === null
+      )
+        throw Error("Неверная позиция электронного чека");
+      return {
+        name: item.name,
+        quantity: Number(item.quantity),
+        total: amount(item.sum),
+        measure: typeof item.unit === "string" ? item.unit.slice(0, 20) : "",
+        listedUnitPrice: amount(item.price),
+      };
+    });
+    const parsedDate =
+      typeof row.dateTime === "string" ? row.dateTime.slice(0, 10) : "";
+    const fiscal = [
+      row.fiscalDriveNumber,
+      row.fiscalDocumentNumber,
+      row.fiscalSign,
+    ];
+    const merchant =
+      [row.user, row.shop].find((item) => typeof item === "string") || "";
+    const chain = shops.find((name) =>
+      normalize(merchant).includes(normalize(name)),
+    );
+    return {
+      shop: chain || merchant.slice(0, 100),
+      day: validDate(parsedDate) ? parsedDate : "",
+      fiscal: fiscal.every((value) => /^\d+$/.test(String(value)))
+        ? fiscal.join(":")
+        : "",
+      items,
+      declaredTotal: amount(row.totalSum),
     };
   }
 
@@ -241,11 +468,74 @@
       ) {
         throw Error("Проверь поля цены, упаковки, региона, даты и условий");
       }
+      const channel = row.channel || "city";
+      if (
+        !["city", "delivery", "pickup", "retail"].includes(channel) ||
+        (["retail", "pickup"].includes(channel) &&
+          (!row.storeId || !row.address)) ||
+        (row.receivedAt &&
+          (!/^\d{4}-\d{2}-\d{2}T/.test(row.receivedAt) ||
+            !Number.isFinite(Date.parse(row.receivedAt)))) ||
+        (row.size != null &&
+          (!(row.size > 0) ||
+            !Number.isFinite(row.size) ||
+            !["г", "кг", "мл", "л", "шт.", "уп."].includes(row.unit))) ||
+        (row.lat != null &&
+          (!Number.isFinite(row.lat) || Math.abs(row.lat) > 90)) ||
+        (row.lon != null &&
+          (!Number.isFinite(row.lon) || Math.abs(row.lon) > 180)) ||
+        (row.substitutes != null &&
+          (Array.isArray(row.substitutes) ||
+            typeof row.substitutes !== "object" ||
+            Object.entries(row.substitutes).some(
+              ([id, amount]) =>
+                !/^\d+$/.test(id) || !Number.isFinite(amount) || amount <= 0,
+            )))
+      ) {
+        throw Error("Проверь данные торговой точки, фасовки и замен");
+      }
+      for (const key of [
+        "storeId",
+        "address",
+        "metro",
+        "district",
+        "county",
+        "name",
+        "sku",
+      ]) {
+        if (
+          row[key] != null &&
+          (typeof row[key] !== "string" || row[key].length > 250)
+        )
+          throw Error("Неверное поле: " + key);
+      }
+      if (row.barcode != null && !/^\d{8,14}$/.test(row.barcode))
+        throw Error("Неверный штрихкод");
+      if (row.service != null) {
+        const { fee, assembly, minimum, freeFrom, promo } = row.service;
+        if (
+          ![fee, assembly, minimum].every(
+            (part) => Number.isFinite(part) && part >= 0,
+          ) ||
+          (freeFrom != null && (!Number.isFinite(freeFrom) || freeFrom < 0)) ||
+          (promo != null &&
+            (!promo ||
+              typeof promo.code !== "string" ||
+              !promo.code.trim() ||
+              !Number.isFinite(promo.discount) ||
+              promo.discount < 0 ||
+              !Number.isFinite(promo.minimum) ||
+              promo.minimum < 0 ||
+              !validDate(promo.validUntil)))
+        )
+          throw Error("Неверные условия доставки или самовывоза");
+      }
       const source = new URL(row.source);
       if (source.protocol !== "https:" || source.username || source.password)
         throw Error("Укажи HTTPS-источник цены");
       return {
         ...row,
+        channel,
         region: row.region.trim(),
         productId: String(row.productId),
         source: source.href,
@@ -253,15 +543,20 @@
     });
   }
 
-  function missingBasket(plan, recipes, available) {
+  function missingBasket(plan, recipes, available, reserve) {
     const need = {};
     for (const [day, names] of plan) {
-      for (const name of names) {
-        for (const [id, quantity] of Object.entries(recipes[name] || {})) {
-          const used = Math.min(
-            quantity,
-            Math.max(0, available(id, day) - (need[id]?.used || 0)),
-          );
+      for (const meal of names) {
+        const { name, portions } =
+          typeof meal === "string" ? { name: meal, portions: 1 } : meal;
+        for (const [id, perPortion] of Object.entries(recipes[name] || {})) {
+          const quantity = perPortion * portions;
+          const used = reserve
+            ? reserve(id, quantity, day)
+            : Math.min(
+                quantity,
+                Math.max(0, available(id, day) - (need[id]?.used || 0)),
+              );
           const item = (need[id] ||= { used: 0, quantity: 0 });
           item.used = round(item.used + used);
           item.quantity = round(item.quantity + quantity - used);
@@ -320,9 +615,61 @@
     });
   }
 
+  function undoReceipt(id) {
+    const state = features();
+    const record = state.receipts.find((item) => item.id === id);
+    if (!record?.stockChanges)
+      throw Error("Для этого чека нет данных о движении остатков");
+    const stock = read("ration-v5-units", {});
+    const diary = read("ration7-data", { prices: [] });
+    for (const [key, movement] of Object.entries(record.stockChanges)) {
+      const custom = key.startsWith("custom:");
+      if (
+        (!custom && !/^s\d+$/.test(key)) ||
+        !Number.isFinite(movement.quantity) ||
+        movement.quantity <= 0
+      ) {
+        throw Error("Неверные данные движения");
+      }
+      const product = custom && state.customStock[key.slice(7)];
+      const current = custom ? product?.quantity : stock[key];
+      if (
+        current == null ||
+        current === "" ||
+        !Number.isFinite(Number(current)) ||
+        Number(current) + 1e-8 < movement.quantity
+      ) {
+        throw Error(
+          "Часть продуктов уже использована. Сначала сверьте остатки в холодильнике.",
+        );
+      }
+      const next = round(Number(current) - movement.quantity);
+      if (custom) product.quantity = next;
+      else stock[key] = movement.unknown && !next ? "" : String(next);
+    }
+    state.receipts = state.receipts.filter((item) => item.id !== id);
+    diary.prices = diary.prices.filter((entry) => entry.receiptId !== id);
+    store.commit({
+      "ration-v5-units": JSON.stringify(stock),
+      "ration7-data": JSON.stringify(diary),
+      "ration8-features": JSON.stringify(state),
+    });
+  }
+
   function eat(name) {
     const extra = read("ration5-extra", { ready: {} });
     if (!(extra.ready[name] > 0)) return;
+    const tracked =
+      extra.history?.filter(
+        (item) =>
+          item.n === name && item.operationId && (item.eaten || 0) < item.q,
+      ) || [];
+    const portions = tracked.reduce(
+      (sum, item) => sum + item.q - (item.eaten || 0),
+      0,
+    );
+    if (tracked.length && extra.ready[name] <= portions)
+      tracked[0].eaten = (tracked[0].eaten || 0) + 1;
     extra.ready[name]--;
     const diary = root.rationDiary;
     const nutrients = root.rationNutrition?.(name);
@@ -358,11 +705,13 @@
     saveFeatures,
     normalize,
     parseReceipt,
+    structuredReceipt,
     shops,
     validatePrices,
     missingBasket,
     compareBasket,
     eat,
+    undoReceipt,
   };
   if (typeof module !== "undefined") module.exports = root.Ration;
 })(globalThis);

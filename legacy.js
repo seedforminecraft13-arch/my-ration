@@ -37,17 +37,35 @@
         checks.length +
         (w === 0
           ? " · фактический чек"
-          : n > 1700
+          : n > Ration.features().maxBudget
             ? " · выше лимита"
-            : n > 1500
+            : n > Ration.features().budget
               ? " · используется резерв"
               : " · в бюджете");
     }
   }
-  function save() {
+  function save(event) {
+    const input = event?.target;
+    if (
+      input &&
+      /^s\d+$/.test(input.id) &&
+      input.value !== "" &&
+      (!Number.isFinite(Number(input.value)) || Number(input.value) < 0)
+    ) {
+      input.value = Ration.read(key, {})[input.id] ?? "";
+      document.getElementById("status").textContent =
+        "Остаток должен быть неотрицательным";
+      return;
+    }
     totals();
     try {
-      Ration.store.setItem(key, JSON.stringify(snapshot()));
+      const next = input?.id
+        ? {
+            ...Ration.read(key, snapshot()),
+            [input.id]: input.type === "checkbox" ? input.checked : input.value,
+          }
+        : snapshot();
+      Ration.store.setItem(key, JSON.stringify(next));
     } catch (e) {
       storage = false;
     }
@@ -72,7 +90,11 @@
   };
   document.getElementById("import").onchange = async (e) => {
     try {
-      restore(JSON.parse(await e.target.files[0].text()));
+      const file = e.target.files[0];
+      if (!file || file.size > 2000000) throw Error();
+      const raw = await file.text();
+      Ration.importBackup({ [key]: raw });
+      restore(JSON.parse(raw));
       save();
     } catch (err) {
       alert("Не удалось прочитать копию");
@@ -184,38 +206,97 @@
       );
     }
   }
-  document.querySelectorAll(".cookbtn").forEach(
-    (b) =>
-      (b.onclick = () => {
-        let c = b.closest(".cook"),
-          n = c.dataset.recipe,
-          q = Number(c.querySelector(".qty").value);
-        if (!Number.isInteger(q) || q < 1 || q > 10)
-          return alert("Укажи 1–10 порций");
-        let entries = Object.entries(R[n]);
-        if (entries.some(([i, v]) => !Ration.stockAvailable(i, v * q)))
-          return alert(
-            "Недостаточно продуктов или остатки неизвестны. Уточни их на складе.",
-          );
-        if (!confirm("Списать ингредиенты: " + n + " × " + q + "?")) return;
-        entries.forEach(([i, v]) => change(i, Number(field(i).value) - v * q));
-        state.history.push({ n, q, date: Ration.date() });
-        state.ready[n] = (state.ready[n] || 0) + q;
-        save();
-      }),
-  );
-  $("undo").onclick = () => {
-    let h = state.history.at(-1);
-    if (!h || !Object.hasOwn(R, h.n)) return;
-    if ((state.ready[h.n] || 0) < h.q)
-      return alert("Часть порций уже съедена. Исправь остатки вручную.");
-    if (!confirm("Вернуть ингредиенты?")) return;
-    Object.entries(R[h.n]).forEach(([i, v]) =>
-      change(i, Number(field(i).value) + v * h.q),
+  function cookingCommit(next, amounts, direction) {
+    const stock = Ration.read("ration-v5-units", window.rationSnapshot());
+    for (const [id, quantity] of Object.entries(amounts)) {
+      if (
+        !field(id) ||
+        !Number.isFinite(quantity) ||
+        quantity < 0 ||
+        (direction < 0 && quantity > 0 && !Ration.stockAvailable(id, quantity))
+      ) {
+        throw Error("Проверьте доступные остатки и фактический расход.");
+      }
+      stock["s" + id] = String(
+        Ration.round(
+          Math.max(0, (Number(stock["s" + id]) || 0) + direction * quantity),
+        ),
+      );
+    }
+    Ration.store.commit({
+      "ration5-extra": JSON.stringify(next),
+      "ration-v5-units": JSON.stringify(stock),
+    });
+    state = next;
+    for (const id of Object.keys(amounts)) field(id).value = stock["s" + id];
+    render();
+  }
+
+  window.rationCook = (name, portions, actual) => {
+    if (
+      !Object.hasOwn(R, name) ||
+      !Number.isInteger(portions) ||
+      portions < 1 ||
+      portions > 10
+    )
+      throw Error("Выберите рецепт и укажите от 1 до 10 порций.");
+    const amounts = Object.fromEntries(
+      Object.entries(R[name]).map(([id, n]) => [
+        id,
+        actual ? actual[id] : Ration.round(n * portions),
+      ]),
     );
-    state.ready[h.n] -= h.q;
-    state.history.pop();
-    save();
+    const next = Ration.read("ration5-extra", state);
+    next.history.push({
+      n: name,
+      q: portions,
+      date: Ration.date(),
+      operationId: RationInventory.uid(),
+      amounts,
+      eaten: 0,
+    });
+    next.ready[name] = (next.ready[name] || 0) + portions;
+    cookingCommit(next, amounts, -1);
+  };
+
+  document.querySelectorAll(".cookbtn").forEach((button) => {
+    button.onclick = () => {
+      const card = button.closest(".cook"),
+        name = card.dataset.recipe;
+      const portions = Number(card.querySelector(".qty").value);
+      if (!confirm("Списать ингредиенты: " + name + " × " + portions + "?"))
+        return;
+      try {
+        window.rationCook(name, portions);
+      } catch (error) {
+        alert(error.message);
+      }
+    };
+  });
+
+  window.rationUndoCooking = () => {
+    const next = Ration.read("ration5-extra", state);
+    const record = next.history.at(-1);
+    if (!record || !Object.hasOwn(R, record.n))
+      throw Error("Доступных списаний нет.");
+    if (record.eaten || (next.ready[record.n] || 0) < record.q)
+      throw Error("Часть порций уже съедена.");
+    const amounts =
+      record.amounts ||
+      Object.fromEntries(
+        Object.entries(R[record.n]).map(([id, n]) => [id, n * record.q]),
+      );
+    next.ready[record.n] -= record.q;
+    next.history.pop();
+    cookingCommit(next, amounts, 1);
+  };
+  $("undo").onclick = () => {
+    if (!confirm("Вернуть ингредиенты?")) return;
+    try {
+      window.rationUndoCooking();
+    } catch (error) {
+      alert(error.message);
+    }
   };
   document.querySelectorAll(".receive").forEach(
     (b) =>
@@ -239,46 +320,13 @@
     let w = Number($("weight").value);
     if (!Number.isFinite(w) || w < 40 || w > 200)
       return alert("Введите вес от 40 до 200 кг.");
-    let d = new Date().toLocaleDateString("ru-RU");
+    let d = Ration.date().split("-").reverse().join(".");
     state.weights = state.weights.filter((x) => x.d !== d);
     state.weights.push({ d, w });
     save();
   };
   document.addEventListener("change", render);
   render();
-})();
-
-(() => {
-  let end = 0,
-    interval;
-  const panel = document.getElementById("timerpanel"),
-    out = document.getElementById("timertext");
-  function tick() {
-    let t = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-    out.textContent = t
-      ? Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
-      : "Время вышло — проверь блюдо";
-    if (!t) clearInterval(interval);
-  }
-  document.querySelectorAll(".starttimer").forEach(
-    (b) =>
-      (b.onclick = () => {
-        if (end > Date.now() && !confirm("Заменить текущий таймер?")) return;
-        clearInterval(interval);
-        end = Date.now() + Number(b.dataset.min) * 60000;
-        panel.hidden = false;
-        tick();
-        interval = setInterval(tick, 250);
-      }),
-  );
-  document.getElementById("timerstop").onclick = () => {
-    clearInterval(interval);
-    end = 0;
-    panel.hidden = true;
-  };
-  document.addEventListener("visibilitychange", () => {
-    if (end) tick();
-  });
 })();
 
 (() => {
@@ -400,10 +448,12 @@
             (id === "foodList"
               ? (x.kcal ?? "—") + " ккал / " + (x.protein ?? "—") + " г белка"
               : x.shop + " · " + x.value + " ₽"),
-          () => {
-            arr.splice(i, 1);
-            save();
-          },
+          x.receiptId
+            ? undefined
+            : () => {
+                arr.splice(i, 1);
+                save();
+              },
         ),
       );
     }
