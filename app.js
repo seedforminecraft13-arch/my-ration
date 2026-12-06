@@ -856,7 +856,6 @@
     ) {
       view.append(
         element("p", "Для этого адреса цены доставки ещё не привязаны."),
-        button("Обновить цены для адреса", () => loadCatalog()),
       );
     }
     for (const shop of R.shops) {
@@ -1078,9 +1077,6 @@
       " · порций на приём: " +
       state.portions +
       " · готовые порции учтены на сегодня";
-    const productIds = $("marketProductIds");
-    const codes = basket.map(({ id }) => id).join(",");
-    productIds.textContent = codes || "Корзина пуста";
     const list = $("basketItems");
     list.replaceChildren(
       ...basket.map(({ id, quantity }) =>
@@ -1852,22 +1848,6 @@
         href: github + "/blob/HEAD/.github/workflows/prices.yml",
       }),
     );
-    const manual = element("details");
-    const manualSummary = element(
-      "summary",
-      "Запустить сбор кодов корзины через GitHub",
-    );
-    manual.append(
-      manualSummary,
-      element(
-        "p",
-        "Передайте эти коды в поле product_ids при ручном запуске. Сбор возможен после подключения разрешённых целевых источников.",
-      ),
-      element("code", null, { id: "marketProductIds" }),
-      element("a", "Открыть GitHub Actions", {
-        href: github + "/actions/workflows/prices.yml",
-      }),
-    );
     settings.append(
       element("summary", "Район, доставка и бюджет"),
       form,
@@ -1888,12 +1868,13 @@
       }),
       element("p", null, { id: "marketUpdated", className: "muted" }),
       buyMode,
-      button("Обновить цены", () => loadCatalog()),
-      element(
-        "small",
-        "Кнопка загружает опубликованный снимок. Сбор запускается через GitHub.",
-      ),
-      manual,
+      element("button", "Обновить цены", {
+        type: "button",
+        disabled: true,
+        title: "Нужен подключённый сервис адресного сбора цен",
+      }),
+      element("p", "Адресный сбор цен пока недоступен."),
+      button("Загрузить опубликованный снимок", () => loadCatalog()),
       button("Настройки закупок", () => {
         settings.open = !settings.open;
         if (settings.open) settings.scrollIntoView({ block: "start" });
