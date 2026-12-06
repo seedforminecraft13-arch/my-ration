@@ -66,7 +66,20 @@ async function inspect(browser, shop, url) {
     }
     if (result.addressUI) {
       try {
-        await addressControl.click({ timeout: 3500 });
+        const choose = page
+          .getByRole("button", { name: "Выбрать", exact: true })
+          .filter({ visible: true })
+          .first();
+        if (shop === "magnit" && (await choose.isVisible()))
+          await choose.click({ timeout: 3500 });
+        else await addressControl.click({ timeout: 3500 });
+        if (shop === "magnit")
+          await page
+            .getByPlaceholder(/адрес|улиц|начните вводить/i)
+            .filter({ visible: true })
+            .first()
+            .waitFor({ timeout: 5000 })
+            .catch(() => {});
         const after = await readBody();
         if (isRestricted(after)) result.addressStep = "restricted";
         else result.addressStep = "address control clicked";
