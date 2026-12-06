@@ -1,0 +1,21 @@
+name: Market storefront diagnostics
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/market-diagnostics.yml'
+      - 'scripts/market-diagnostics.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storefronts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/market-diagnostics.cjs
