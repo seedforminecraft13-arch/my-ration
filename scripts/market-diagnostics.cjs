@@ -96,10 +96,19 @@ async function inspect(browser, shop, url) {
               .slice(0, 8),
           );
         if (shop === "magnit" && !isRestricted(after)) {
+          const delivery = page
+            .getByText("Доставка", { exact: true })
+            .filter({ visible: true })
+            .last();
+          if (await delivery.isVisible()) {
+            await delivery.click({ timeout: 3500 });
+            result.addressStep = "delivery tab selected";
+          }
           const field = page
             .getByPlaceholder(/адрес|улиц|начните вводить/i)
             .filter({ visible: true })
             .first();
+          await field.waitFor({ timeout: 4500 }).catch(() => {});
           if (await field.isVisible()) {
             await field.fill("Москва, улица Анны Ахматовой, 9");
             const suggestion = page
