@@ -132,3 +132,28 @@ test("large unexplained changes do not replace the previous snapshot", () => {
     ),
   );
 });
+
+test("weekly automation requires explicit codes for manual runs and preserves other products", () => {
+  const {
+    parseProductIds,
+    updateHistory,
+  } = require("../scripts/market-feed.cjs");
+  const selected = parseProductIds("1, 2,1", true);
+  assert.deepEqual([...selected], ["1", "2"]);
+  assert.throws(() => parseProductIds("", true), /коды/);
+  assert.equal(parseProductIds("", false), null);
+  const old = {
+    feed: "https://example.test/a",
+    date: "2026-12-01",
+    productId: "9",
+    historical: false,
+  };
+  const fetched = { ...old, productId: "1" };
+  const saved = updateHistory(
+    [old],
+    [{ url: old.feed, rows: [fetched] }],
+    "2026-12-06",
+    selected,
+  );
+  assert.equal(saved.find((row) => row.productId === "9").historical, false);
+});

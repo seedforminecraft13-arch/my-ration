@@ -107,17 +107,33 @@ function detectMassChange(prior, next) {
     throw Error("Массовый скачок цен. Снимок требует проверки.");
 }
 
-function updateHistory(existing, results, today) {
+function parseProductIds(value, required) {
+  if (!required) return null;
+  if (!/^\d+(?:\s*,\s*\d+)*$/.test(value.trim()) || value.length > 2000)
+    throw Error("Укажите коды нужных продуктов через запятую.");
+  return new Set(value.trim().split(/\s*,\s*/));
+}
+
+function updateHistory(existing, results, today, productIds = null) {
   const recent = addDays(today, -90);
   const succeeded = new Set(
     results.filter(({ rows }) => rows).map(({ url }) => url),
   );
   const history = new Map(
     existing
-      .filter((row) => row.date >= recent)
+      .filter(
+        (row) =>
+          row.date >= recent ||
+          (!row.historical &&
+            (!succeeded.has(row.feed) ||
+              (productIds && !productIds.has(row.productId)))),
+      )
       .map((row) => [
         identity(row),
-        succeeded.has(row.feed) ? { ...row, historical: true } : row,
+        succeeded.has(row.feed) &&
+        (!productIds || productIds.has(row.productId))
+          ? { ...row, historical: true }
+          : row,
       ]),
   );
   for (const { rows } of results) {
@@ -169,6 +185,7 @@ async function readJson(response, maxBytes = 4_000_000) {
 
 module.exports = {
   approvedSource,
+  parseProductIds,
   prepareRows,
   updateHistory,
   readJson,

@@ -844,6 +844,21 @@
         "Адрес хранится на устройстве. Пока автоматическая проверка недоступна, проверьте его на сайте сервиса и сохраните результат здесь.",
       ),
     );
+    if (
+      address &&
+      !Object.values(state.deliveryChecks || {}).some(
+        (check) =>
+          check.address === address &&
+          check.available &&
+          check.zone &&
+          isCurrentCheck(check.date, today),
+      )
+    ) {
+      view.append(
+        element("p", "Для этого адреса цены доставки ещё не привязаны."),
+        button("Обновить цены для адреса", () => loadCatalog()),
+      );
+    }
     for (const shop of R.shops) {
       const candidates = zones
         .map((zone) => zone.split("|"))
@@ -1063,6 +1078,9 @@
       " · порций на приём: " +
       state.portions +
       " · готовые порции учтены на сегодня";
+    const productIds = $("marketProductIds");
+    const codes = basket.map(({ id }) => id).join(",");
+    productIds.textContent = codes || "Корзина пуста";
     const list = $("basketItems");
     list.replaceChildren(
       ...basket.map(({ id, quantity }) =>
@@ -1244,7 +1262,8 @@
       ? "Последний снимок · " +
         new Date(timestamp).toLocaleString("ru-RU", {
           timeZone: "Europe/Moscow",
-        })
+        }) +
+        " МСК"
       : "Подтверждённый снимок ещё не опубликован";
     const coverage = M.purchaseCoverage(basket, actual, state);
     const recommendationView = $("marketRecommendation");
@@ -1786,10 +1805,74 @@
       buyMode.append(option);
     }
     const settings = element("details", null, { id: "marketSettings" });
+    const github = "https://github.com/seedforminecraft13-arch/my-ration";
+    const day = picker(
+      [
+        ["0", "Воскресенье"],
+        ["1", "Понедельник"],
+        ["2", "Вторник"],
+        ["3", "Среда"],
+        ["4", "Четверг"],
+        ["5", "Пятница"],
+        ["6", "Суббота"],
+      ],
+      "0",
+      "День запуска",
+    );
+    const time = element("input", null, { type: "time", value: "09:00" });
+    time.setAttribute("aria-label", "Время запуска по Москве");
+    const cron = element("code", "0 6 * * 0");
+    const showCron = () => {
+      const match = /^(\d\d):(\d\d)$/.exec(time.value);
+      if (!match) {
+        cron.textContent = "Укажите время";
+        return;
+      }
+      const hour = Number(match[1]) - 3;
+      cron.textContent = [
+        Number(match[2]),
+        (hour + 24) % 24,
+        "*",
+        "*",
+        (Number(day.value) + (hour < 0 ? 6 : 0)) % 7,
+      ].join(" ");
+    };
+    day.onchange = showCron;
+    time.onchange = showCron;
+    const schedule = section(
+      "Расписание обновления",
+      element(
+        "p",
+        "GitHub Actions: воскресенье, 09:00 МСК. Чтобы изменить расписание, выберите день и время и внесите полученный cron в workflow ветки по умолчанию.",
+      ),
+      day,
+      time,
+      cron,
+      element("a", "Открыть файл расписания на GitHub", {
+        href: github + "/blob/HEAD/.github/workflows/prices.yml",
+      }),
+    );
+    const manual = element("details");
+    const manualSummary = element(
+      "summary",
+      "Запустить сбор кодов корзины через GitHub",
+    );
+    manual.append(
+      manualSummary,
+      element(
+        "p",
+        "Передайте эти коды в поле product_ids при ручном запуске. Сбор возможен после подключения разрешённых целевых источников.",
+      ),
+      element("code", null, { id: "marketProductIds" }),
+      element("a", "Открыть GitHub Actions", {
+        href: github + "/actions/workflows/prices.yml",
+      }),
+    );
     settings.append(
       element("summary", "Район, доставка и бюджет"),
       form,
       element("section", null, { id: "marketDelivery" }),
+      schedule,
     );
     const display = section(
       "Анализ закупки",
@@ -1805,7 +1888,12 @@
       }),
       element("p", null, { id: "marketUpdated", className: "muted" }),
       buyMode,
-      button("Загрузить последний снимок", () => loadCatalog()),
+      button("Обновить цены", () => loadCatalog()),
+      element(
+        "small",
+        "Кнопка загружает опубликованный снимок. Сбор запускается через GitHub.",
+      ),
+      manual,
       button("Настройки закупок", () => {
         settings.open = !settings.open;
         if (settings.open) settings.scrollIntoView({ block: "start" });
