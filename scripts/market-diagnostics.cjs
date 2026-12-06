@@ -23,14 +23,14 @@ async function inspect(browser, shop, url) {
     const isRestricted = (body) =>
       status === 403 ||
       status === 429 ||
-      /captcha|капча|подтвердите, что вы не робот|access denied|доступ ограничен|smartcaptcha/i.test(
+      /captcha|капча|подтвердите, что вы не робот|пройдите проверку|не с ботом|access denied|доступ ограничен|smartcaptcha/i.test(
         body,
       );
     const readBody = () => page.locator("body").innerText({ timeout: 5000 });
     let body = await readBody();
     let restricted = isRestricted(body);
     const addressLabels =
-      /укажите адрес|указать адрес|выберите адрес|выбрать адрес|адрес доставки/i;
+      /укажите адрес|указать адрес|выберите адрес|выбрать адрес|выберите магазин или адрес|адрес доставки/i;
     const addressControl = page
       .getByText(addressLabels)
       .filter({ visible: true })
@@ -82,6 +82,32 @@ async function inspect(browser, shop, url) {
               )
               .slice(0, 8),
           );
+        if (shop === "magnit" && !isRestricted(after)) {
+          const field = page
+            .getByPlaceholder(/адрес|улиц|начните вводить/i)
+            .filter({ visible: true })
+            .first();
+          if (await field.isVisible()) {
+            await field.fill("Москва, улица Анны Ахматовой, 9");
+            const suggestion = page
+              .getByText(/Анны Ахматовой,? 9$/i)
+              .filter({ visible: true })
+              .last();
+            if (
+              await suggestion.waitFor({ timeout: 5000 }).then(
+                () => true,
+                () => false,
+              )
+            ) {
+              await suggestion.click({ timeout: 3000 });
+              result.addressStep = "public address suggestion selected";
+            } else result.addressStep = "no matching public address suggestion";
+          }
+          result.afterAddress = (await readBody())
+            .trim()
+            .replace(/\s+/g, " ")
+            .slice(0, 250);
+        }
       } catch {
         result.addressStep = "address control not actionable";
       }
