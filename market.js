@@ -142,15 +142,24 @@
           age > 7 || expired || row.historical || row.channel === "receipt"
         );
       const ordinary = row.conditions === "Без условий";
+      const expressPrice = Object.hasOwn(R.express, row.shop);
+      const publicOffer = !expressPrice || row.offerAudience === "all";
+      const firstOrder =
+        /перв(?:ый|ого|ом) заказ|нов(?:ый|ых|ым) пользовател/i.test(
+          row.conditions,
+        );
       return (
         !expired &&
         !["personal", "new"].includes(row.offerAudience) &&
+        !firstOrder &&
         !row.historical &&
         row.available !== false &&
         age <= 7 &&
         row.channel !== "receipt" &&
         (ordinary ||
-          (state.promotions && (!row.loyalty || state.loyalty?.[row.shop])))
+          (publicOffer &&
+            state.promotions &&
+            (!row.loyalty || state.loyalty?.[row.shop])))
       );
     });
   }

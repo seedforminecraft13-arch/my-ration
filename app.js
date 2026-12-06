@@ -1364,6 +1364,13 @@
       if (!groups.length)
         groups.push({ ...M.quote(basket, []), label: shop, key: "" });
       for (const { label, total, coverage, rows, problem } of groups) {
+        const estimated = rows.some(
+          ({ price }) =>
+            price &&
+            (price.origin !== "catalog" ||
+              price.available !== true ||
+              price.channel === "city"),
+        );
         const card = section(label);
         if (window.RationRetail)
           card.prepend(
@@ -1383,13 +1390,21 @@
             "p",
             total === null
               ? "Неполная корзина · " + coverage + "% покрытия"
-              : money(total) +
+              : (estimated ? "Оценка · " : "") +
+                  money(total) +
                   " · 100% покрытия" +
                   (total <= state.budget ? " · в бюджете" : ""),
             { className: total === null ? "" : "big" },
           ),
         );
         if (problem) card.append(element("p", problem));
+        if (estimated)
+          card.append(
+            element(
+              "small",
+              "Включены цены без подтверждения текущей покупки.",
+            ),
+          );
         const details = element("details");
         details.append(element("summary", "Позиции и источники"));
         for (const entry of rows)

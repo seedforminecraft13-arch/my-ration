@@ -151,3 +151,60 @@ test("new-user promo is excluded; confirmed personal code is explicitly enabled 
   assert.equal(plan(personal, enabled).total, 140);
   assert.equal(plan(personal).total, 200);
 });
+
+test("delivery feed represents a zone without a warehouse address", () => {
+  const { prepareRows } = require("../scripts/market-feed.cjs");
+  const source = "https://example.test/approved-zone.json";
+  const config = {
+    url: source,
+    permission: "synthetic fixture",
+    scope: { shops: ["Самокат"], regions: ["Москва"], channels: ["delivery"] },
+  };
+  const addressed = {
+    ...offer("Самокат", "1", 100),
+    source,
+    address: undefined,
+  };
+  assert.equal(
+    prepareRows({ version: 1, prices: [addressed] }, config, today, today)[0]
+      .deliveryZone,
+    "zone-test",
+  );
+  assert.throws(
+    () =>
+      prepareRows(
+        { version: 1, prices: [{ ...addressed, deliveryZone: undefined }] },
+        config,
+        today,
+        today,
+      ),
+    /не привязано/,
+  );
+});
+
+test("conditional express item discounts require public eligibility and exclude first-order prices", () => {
+  const options = { ...state, promotions: true };
+  const active = full("Самокат", 100).map((row) => ({
+    ...row,
+    conditions: "Акция недели",
+  }));
+  assert.equal(plan(active, options), null);
+  assert.equal(
+    plan(
+      active.map((row) => ({ ...row, offerAudience: "all" })),
+      options,
+    ).total,
+    200,
+  );
+  assert.equal(
+    plan(
+      active.map((row) => ({
+        ...row,
+        conditions: "На первый заказ",
+        offerAudience: "all",
+      })),
+      options,
+    ),
+    null,
+  );
+});
