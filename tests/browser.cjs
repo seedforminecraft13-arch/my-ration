@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.2";
+let revision = "9.1.3";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.2", revision);
+      bytes = bytes.toString().replace("9.1.3", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.2";
+  revision = "9.1.3";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -294,7 +294,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.3";
+    revision = "9.1.4";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -314,8 +314,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.3") &&
-            !keys.includes("my-ration-titanium-9.1.2"),
+            keys.includes("my-ration-titanium-9.1.4") &&
+            !keys.includes("my-ration-titanium-9.1.3"),
         ),
     );
     await page.waitForLoadState();
@@ -496,14 +496,136 @@ async function testBrowser(name, url) {
           .then(Boolean),
       ),
     );
+    await testStoreLocator(page);
     assert.deepEqual(errors, []);
     console.log(
       name +
-        " · iPhone 13 layout, migration, recipes, calendar, prices, offline OCR, deduplication, restore, cache update",
+        " · iPhone 13 layout, migration, recipes, calendar, prices, offline OCR, deduplication, restore, cache update, physical stores",
     );
   } finally {
     await browser.close();
   }
+}
+
+async function testStoreLocator(page) {
+  const requests = () =>
+    page.evaluate(() => Number(sessionStorage.locatorRequests || 0));
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+      const url = new URL(input, location.href);
+      if (url.hostname === "nominatim.openstreetmap.org")
+        return Promise.resolve(
+          Response.json([
+            {
+              lat: "55.623",
+              lon: "37.365",
+              display_name: "Район Внуково, Москва",
+            },
+          ]),
+        );
+      if (url.pathname !== "/api/interpreter") return fetch(input, options);
+      sessionStorage.locatorRequests =
+        Number(sessionStorage.locatorRequests || 0) + 1;
+      if (sessionStorage.locatorFail)
+        return Promise.resolve(
+          new Response("", { status: 429, headers: { "Retry-After": "60" } }),
+        );
+      return Promise.resolve(
+        Response.json({
+          elements: [
+            {
+              id: 10559961209,
+              type: "node",
+              lat: 55.63333,
+              lon: 37.33071,
+              tags: {
+                brand: "Перекрёсток",
+                "addr:street": "улица Корнея Чуковского",
+                "addr:housenumber": "2",
+                opening_hours: "Mo-Su 08:00-23:00",
+              },
+            },
+          ],
+        }),
+      );
+    };
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: (_, reject) => reject({ code: 1 }) },
+    });
+  });
+  await page.evaluate(() => (location.hash = "shopping"));
+  await page.reload();
+  await page.locator('#shopping a[href="#stores"]').click();
+  const view = page.locator("#stores");
+  const search = view.getByRole("button", { name: "Найти магазины" });
+  const primary = view.locator(".locator-list").first();
+  const saved = view.locator(".locator-list").last();
+  await primary.getByText("Лукинская улица, 10", { exact: true }).waitFor();
+  assert.equal(await primary.locator(".retail-emblem").count(), 20);
+  assert.equal(await requests(), 0);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await view.getByRole("button", { name: "Моё местоположение" }).click();
+  await view.getByText(/Доступ к геолокации закрыт/).waitFor();
+  await search.click();
+  await view.getByText("Поиск завершён.", { exact: true }).waitFor();
+  assert.equal(await primary.locator(".locator-card").count(), 1);
+  await primary.getByRole("button", { name: "На карте" }).click();
+  await view
+    .locator(".leaflet-tooltip")
+    .getByText(/Корнея Чуковского/)
+    .waitFor();
+  await primary.getByRole("button", { name: "Выбрать магазин" }).click();
+  await saved
+    .getByText("улица Корнея Чуковского, 2", { exact: true })
+    .waitFor();
+  await search.click();
+  await view.getByText(/Показаны данные из кеша/).waitFor();
+  assert.equal(await requests(), 1);
+
+  await view.getByLabel("Район или адрес").fill("Внуково");
+  await view.getByRole("button", { name: "Найти адрес" }).click();
+  await view.getByRole("button", { name: "Район Внуково, Москва" }).click();
+  await view.getByText("Район Внуково, Москва", { exact: true }).waitFor();
+  await view.getByRole("button", { name: "Рассказовка", exact: true }).click();
+  await view.getByLabel("Радиус поиска").selectOption("1000");
+  await page.evaluate(() => {
+    sessionStorage.locatorFail = "1";
+    localStorage.removeItem("ration-map-overpass");
+  });
+  // Reload removes the in-memory cooldown without allowing uncached requests automatically.
+  await page.reload();
+  await search.click();
+  await view.getByText(/Сервис ограничил число запросов/).waitFor();
+  assert.equal(await primary.locator(".locator-card").count(), 9);
+  assert.equal(await requests(), 2);
+  await search.click();
+  await view.getByText(/Поиск временно ограничен/).waitFor();
+  assert.equal(await requests(), 2);
+
+  await view.getByText("Добавить магазин вручную", { exact: true }).click();
+  await view.getByLabel("Торговая сеть").selectOption("Магнит");
+  await view.getByLabel("Адрес магазина").fill("Тестовая точка");
+  await view.getByLabel("Широта").fill("55.633");
+  await view.getByLabel("Долгота").fill("37.334");
+  await view.getByRole("button", { name: "Добавить и сохранить" }).click();
+  await saved.getByText("Тестовая точка", { exact: true }).waitFor();
+  await page.reload();
+  await saved.getByText("Тестовая точка", { exact: true }).waitFor();
+  await saved
+    .getByText("улица Корнея Чуковского, 2", { exact: true })
+    .waitFor();
+  assert.ok(
+    await page.evaluate(() =>
+      caches.match("/my-ration/stores-rasskazovka.json").then(Boolean),
+    ),
+  );
 }
 
 server.listen(0, "127.0.0.1", async () => {

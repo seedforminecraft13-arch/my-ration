@@ -85,6 +85,40 @@
               value.storeKeys.some((item) => typeof item !== "string"))
           )
             throw Error("Неверные торговые точки");
+          if (value.physicalStores != null) {
+            const { center, radius, selected } = value.physicalStores;
+            const validPoint = (point) =>
+              point &&
+              Number.isFinite(point.lat) &&
+              Number.isFinite(point.lon) &&
+              Math.abs(point.lat) <= 90 &&
+              Math.abs(point.lon) <= 180;
+            if (
+              typeof value.physicalStores !== "object" ||
+              Array.isArray(value.physicalStores) ||
+              (center != null &&
+                (!validPoint(center) || typeof center.label !== "string")) ||
+              (radius != null &&
+                ![500, 1000, 2000, 3000, 5000].includes(radius)) ||
+              (selected != null &&
+                (!Array.isArray(selected) ||
+                  selected.some(
+                    (point) =>
+                      !validPoint(point) ||
+                      !shops.includes(point.chain) ||
+                      typeof point.id !== "string" ||
+                      typeof point.address !== "string" ||
+                      typeof point.hours !== "string" ||
+                      !Array.isArray(point.modes) ||
+                      point.modes.some(
+                        (mode) =>
+                          !["retail", "pickup", "delivery"].includes(mode),
+                      ),
+                  )))
+            ) {
+              throw Error("Неверные данные сохранённых магазинов");
+            }
+          }
           if (value.region != null && typeof value.region !== "string")
             throw Error("Неверный регион");
           for (const [field, min, max] of [
@@ -273,6 +307,7 @@
       promotions: false,
       marketMode: "savings",
       purchaseMode: "auto",
+      physicalStores: {},
       portions: 1,
       alternatives: false,
       stopPenalty: 50,

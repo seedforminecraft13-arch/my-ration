@@ -183,6 +183,20 @@
     return { fee: fee / 100, discount: discount / 100 };
   }
 
+  function compareQuotes(a, b, state) {
+    if (state.marketMode === "single")
+      return a.stores - b.stores || a.total - b.total;
+    if (state.marketMode === "balance") {
+      const penalty = state.stopPenalty ?? 50;
+      return (
+        Number(a.total > state.maxBudget) - Number(b.total > state.maxBudget) ||
+        a.total + a.stores * penalty - b.total - b.stores * penalty ||
+        a.total - b.total
+      );
+    }
+    return a.total - b.total || a.stores - b.stores;
+  }
+
   function exactQuote(basket, prices, state = {}, limit = 18000) {
     const options = basket.map((item) => [
       ...new Map(
@@ -213,20 +227,6 @@
     if (!options.length || !combinations || combinations > limit) {
       return { exact: combinations <= limit, recommendation: null };
     }
-    const compare = (a, b) => {
-      if (state.marketMode === "single")
-        return a.stores - b.stores || a.total - b.total;
-      if (state.marketMode === "balance") {
-        const penalty = state.stopPenalty ?? 50;
-        return (
-          Number(a.total > state.maxBudget) -
-            Number(b.total > state.maxBudget) ||
-          a.total + a.stores * penalty - b.total - b.stores * penalty ||
-          a.total - b.total
-        );
-      }
-      return a.total - b.total || a.stores - b.stores;
-    };
     let best = null;
     const selected = [];
     function visit(index, cents) {
@@ -246,7 +246,7 @@
           covered: selected.length,
           exact: true,
         };
-        if (!best || compare(quote, best) < 0) best = quote;
+        if (!best || compareQuotes(quote, best, state) < 0) best = quote;
         return;
       }
       for (const line of options[index]) {
@@ -301,14 +301,28 @@
     };
   }
 
+  function purchaseChannels(mode) {
+    const local = ["retail", "delivery", "pickup"];
+    if (local.includes(mode)) return [mode];
+    return mode === "self" ? ["retail", "pickup", "city"] : [...local, "city"];
+  }
+
+  function purchaseCoverage(basket, prices, state) {
+    return Math.max(
+      ...purchaseChannels(state.purchaseMode).map(
+        (channel) =>
+          quote(
+            basket,
+            prices.filter((row) => (row.channel || "city") === channel),
+            state.alternatives,
+          ).coverage,
+      ),
+    );
+  }
+
   function optimize(basket, prices, state) {
-    const allowed = (row) =>
-      state.purchaseMode === "delivery"
-        ? row.channel === "delivery"
-        : state.purchaseMode === "self"
-          ? ["pickup", "retail", "city", undefined].includes(row.channel)
-          : true;
-    prices = prices.filter(allowed);
+    const allowed = purchaseChannels(state.purchaseMode);
+    prices = prices.filter((row) => allowed.includes(row.channel || "city"));
     const groups = new Map();
     for (const row of prices) {
       const key = pointKey(row);
@@ -356,12 +370,28 @@
         Number(a.rows[0]?.price?.channel === "city") -
           Number(b.rows[0]?.price?.channel === "city") || byCost(a, b),
     )[0];
-    const localized = prices.filter(
-      (row) => row.channel && row.channel !== "city",
-    );
-    const result = exactQuote(basket, localized, state);
+    const exactResults = allowed
+      .filter((channel) => channel !== "city")
+      .map((channel) =>
+        exactQuote(
+          basket,
+          prices.filter((row) => row.channel === channel),
+          state,
+        ),
+      );
+    const result = {
+      exact: exactResults.every((entry) => entry.exact),
+      recommendation: exactResults
+        .map((entry) => entry.recommendation)
+        .filter(Boolean)
+        .sort((a, b) => compareQuotes(a, b, state))[0],
+    };
     if (result.recommendation)
-      return { stores, recommendation: result.recommendation, exact: true };
+      return {
+        stores,
+        recommendation: result.recommendation,
+        exact: result.exact,
+      };
     if (
       result.exact &&
       completeChannels.every(
@@ -471,6 +501,7 @@
     eligibleOffers,
     quote,
     optimize,
+    purchaseCoverage,
     exactQuote,
     unitPrice,
     statistics,

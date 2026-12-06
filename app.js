@@ -893,10 +893,15 @@
     );
     if (JSON.stringify([...pointOptions]) !== choices.dataset.options) {
       choices.dataset.options = JSON.stringify([...pointOptions]);
-      choices.replaceChildren(element("legend", "Торговые точки"));
+      choices.replaceChildren(
+        element("legend", "Точки с коммерческими предложениями"),
+      );
       if (!pointOptions.size)
         choices.append(
-          element("p", "Подтверждённых точек в выбранной зоне пока нет."),
+          element(
+            "p",
+            "Для этой зоны пока нет цен розницы или самовывоза. Физические магазины доступны в разделе «Магазины рядом».",
+          ),
         );
       for (const [key, label] of pointOptions) {
         const input = element("input", null, {
@@ -1016,7 +1021,7 @@
       { total: 0, covered: 0 },
     );
     $("marketCoverage").textContent =
-      M.quote(basket, confirmed, state.alternatives).coverage + "%";
+      M.purchaseCoverage(basket, confirmed, state) + "%";
     $("marketTotal").textContent = recommendation
       ? money(recommendation.total)
       : "Нет оценки";
@@ -1034,7 +1039,7 @@
           timeZone: "Europe/Moscow",
         })
       : "Подтверждённый снимок ещё не опубликован";
-    const coverage = M.quote(basket, actual, state.alternatives).coverage;
+    const coverage = M.purchaseCoverage(basket, actual, state);
     const recommendationView = $("marketRecommendation");
     recommendationView.replaceChildren(element("h3", "Рекомендация"));
     recommendationView.append(
@@ -1508,7 +1513,11 @@
     const modes = [
       ["auto", "Лучший вариант"],
       ["delivery", "Доставка"],
-      ["self", "Забрать самому"],
+      ["retail", "Розница"],
+      ["pickup", "Самовывоз"],
+      ...(state.purchaseMode === "self"
+        ? [["self", "Розница и самовывоз"]]
+        : []),
     ];
     for (const [key, title] of modes) {
       const option = button(title, () => {
@@ -1540,6 +1549,10 @@
       button("Настройки закупок", () => {
         settings.open = !settings.open;
         if (settings.open) settings.scrollIntoView({ block: "start" });
+      }),
+      element("a", "Магазины рядом", {
+        href: "#stores",
+        className: "control-link",
       }),
       element("a", "Знаки магазинов", {
         href: "#retail",
@@ -1690,8 +1703,9 @@
 
   const paintNav = () => {
     for (const link of document.querySelectorAll(".bottom a")) {
-      if (link.hash === (location.hash || "#home"))
-        link.setAttribute("aria-current", "page");
+      const current =
+        location.hash === "#stores" ? "#shopping" : location.hash || "#home";
+      if (link.hash === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
   };
