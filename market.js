@@ -117,6 +117,7 @@
       return (
         !expired &&
         !row.historical &&
+        row.available !== false &&
         age <= 7 &&
         row.channel !== "receipt" &&
         (ordinary ||
