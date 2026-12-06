@@ -381,7 +381,11 @@
     toggle.setAttribute("aria-pressed", String(selected));
     controls.append(
       toggle,
-      button("На карте", () => showPoint(point)),
+      button("На карте", () => {
+        showPoint(point);
+        mapBox.scrollIntoView({ block: "center" });
+        mapBox.focus({ preventScroll: true });
+      }),
     );
     if (point.id.startsWith("osm:"))
       controls.append(
