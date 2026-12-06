@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.4";
+let revision = "9.1.5";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.4", revision);
+      bytes = bytes.toString().replace("9.1.5", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.4";
+  revision = "9.1.5";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -294,7 +294,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.5";
+    revision = "9.1.6";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -314,8 +314,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.5") &&
-            !keys.includes("my-ration-titanium-9.1.4"),
+            keys.includes("my-ration-titanium-9.1.6") &&
+            !keys.includes("my-ration-titanium-9.1.5"),
         ),
     );
     await page.waitForLoadState();
@@ -500,6 +500,21 @@ async function testBrowser(name, url) {
       .locator("#marketDelivery")
       .getByRole("heading", { name: "Самокат" })
       .waitFor();
+    const addressField = page.getByLabel("Адрес доставки в этом приложении");
+    await addressField.fill("Тестовый адрес");
+    await addressField.blur();
+    const samokat = page.locator("#marketDelivery .express-card").filter({
+      has: page.getByRole("heading", { name: "Самокат", exact: true }),
+    });
+    await samokat
+      .getByRole("button", { name: "Не доставляет", exact: true })
+      .click();
+    await samokat.getByText("Вы отметили, что сервис не доставляет").waitFor();
+    await samokat
+      .getByRole("button", { name: "Доставляет", exact: true })
+      .click();
+    await samokat.getByText("По вашей проверке доставка доступна").waitFor();
+    await samokat.getByText(/Актуальные цены и условия доставки/).waitFor();
     assert.ok(
       await page.evaluate(() =>
         caches

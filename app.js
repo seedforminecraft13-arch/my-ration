@@ -861,52 +861,66 @@
             rel: "noopener noreferrer",
           }),
         );
+      const currentCheck =
+        check?.address === address && isCurrentCheck(check.date, today)
+          ? check
+          : null;
       const status = !address
         ? "Укажите адрес"
-        : check?.available === false
-          ? "По вашей проверке доставка недоступна"
-          : check?.available === true &&
-              candidates.includes(check.zone) &&
-              isCurrentCheck(check.date, today)
-            ? "Зона для адреса подтверждена"
-            : candidates.length
-              ? "Зона для адреса не подтверждена"
-              : "Разрешённого каталога или зоны пока нет";
-      card.append(element("p", status));
+        : currentCheck?.available === true
+          ? "По вашей проверке доставка доступна"
+          : currentCheck?.available === false
+            ? "Вы отметили, что сервис не доставляет"
+            : "Доставка по адресу ещё не проверена";
+      card.append(element("p", status, { role: "status" }));
+      card.append(
+        element(
+          "p",
+          candidates.length
+            ? "Для расчёта корзины нужна подтверждённая зона каталога."
+            : "Актуальные цены и условия доставки для расчёта корзины пока недоступны.",
+        ),
+      );
       if (address) {
-        const zone = picker(
-          [
-            ["", "Выберите подтверждённую зону"],
-            ...candidates.map((id) => [id, id]),
-          ],
-          check?.zone || "",
-          "Зона · " + shop,
-        );
-        const confirm = (available) => {
+        const saveCheck = (available, zone = "") => {
           const current = R.features();
           if (current.deliveryAddress !== address) return;
           R.saveFeatures({
             ...current,
             deliveryChecks: {
               ...current.deliveryChecks,
-              [shop]: {
-                address,
-                zone: available ? zone.value : "",
-                available,
-                date: today,
-              },
+              [shop]: { address, zone, available, date: today },
             },
           });
         };
-        if (candidates.length) {
-          const ok = button("Доставка подтверждена", () => confirm(true));
-          ok.disabled = !zone.value;
-          zone.onchange = () => {
-            ok.disabled = !zone.value;
-          };
-          card.append(zone, ok);
+        const delivers = button("Доставляет", () =>
+          saveCheck(
+            true,
+            candidates.includes(currentCheck?.zone) ? currentCheck.zone : "",
+          ),
+        );
+        const unavailable = button("Не доставляет", () => saveCheck(false));
+        delivers.setAttribute(
+          "aria-pressed",
+          String(currentCheck?.available === true),
+        );
+        unavailable.setAttribute(
+          "aria-pressed",
+          String(currentCheck?.available === false),
+        );
+        card.append(delivers, unavailable);
+        if (currentCheck?.available === true && candidates.length) {
+          const zone = picker(
+            [
+              ["", "Выберите подтверждённую зону"],
+              ...candidates.map((id) => [id, id]),
+            ],
+            candidates.includes(currentCheck.zone) ? currentCheck.zone : "",
+            "Зона · " + shop,
+          );
+          zone.onchange = () => saveCheck(true, zone.value);
+          card.append(zone);
         }
-        card.append(button("По адресу не доставляет", () => confirm(false)));
       }
       view.append(card);
     }
