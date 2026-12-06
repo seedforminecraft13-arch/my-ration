@@ -183,6 +183,82 @@
     return { fee: fee / 100, discount: discount / 100 };
   }
 
+  function exactQuote(basket, prices, state = {}, limit = 18000) {
+    const options = basket.map((item) => [
+      ...new Map(
+        prices
+          .filter(
+            (row) =>
+              row.available !== false &&
+              (!item.barcode || row.barcode === item.barcode),
+          )
+          .map((row) => lineOffer(item, row))
+          .filter((line) => line && (state.alternatives || !line.substitute))
+          .map((line) => [
+            JSON.stringify([
+              pointKey(line.price),
+              line.cents,
+              line.packs,
+              line.substitute,
+              line.price.service,
+            ]),
+            line,
+          ]),
+      ).values(),
+    ]);
+    const combinations = options.reduce(
+      (total, row) => Math.min(limit + 1, total * row.length),
+      1,
+    );
+    if (!options.length || !combinations || combinations > limit) {
+      return { exact: combinations <= limit, recommendation: null };
+    }
+    const compare = (a, b) => {
+      if (state.marketMode === "single")
+        return a.stores - b.stores || a.total - b.total;
+      if (state.marketMode === "balance") {
+        const penalty = state.stopPenalty ?? 50;
+        return (
+          Number(a.total > state.maxBudget) -
+            Number(b.total > state.maxBudget) ||
+          a.total + a.stores * penalty - b.total - b.stores * penalty ||
+          a.total - b.total
+        );
+      }
+      return a.total - b.total || a.stores - b.stores;
+    };
+    let best = null;
+    const selected = [];
+    function visit(index, cents) {
+      if (index === options.length) {
+        const fees = serviceCosts(selected, state);
+        if (fees.problem) return;
+        const stores = new Set(selected.map((line) => pointKey(line.price)))
+          .size;
+        const quote = {
+          rows: [...selected],
+          merchandise: cents / 100,
+          total:
+            Math.round((cents / 100 + fees.fee - fees.discount) * 100) / 100,
+          ...fees,
+          stores,
+          coverage: 100,
+          covered: selected.length,
+          exact: true,
+        };
+        if (!best || compare(quote, best) < 0) best = quote;
+        return;
+      }
+      for (const line of options[index]) {
+        selected.push(line);
+        visit(index + 1, cents + line.cents);
+        selected.pop();
+      }
+    }
+    visit(0, 0);
+    return { exact: true, recommendation: best };
+  }
+
   function quote(basket, prices, alternatives = false, state = {}) {
     const rows = basket.map((item) => {
       const options = prices
@@ -226,6 +302,13 @@
   }
 
   function optimize(basket, prices, state) {
+    const allowed = (row) =>
+      state.purchaseMode === "delivery"
+        ? row.channel === "delivery"
+        : state.purchaseMode === "self"
+          ? ["pickup", "retail", "city", undefined].includes(row.channel)
+          : true;
+    prices = prices.filter(allowed);
     const groups = new Map();
     for (const row of prices) {
       const key = pointKey(row);
@@ -273,10 +356,24 @@
         Number(a.rows[0]?.price?.channel === "city") -
           Number(b.rows[0]?.price?.channel === "city") || byCost(a, b),
     )[0];
+    const localized = prices.filter(
+      (row) => row.channel && row.channel !== "city",
+    );
+    const result = exactQuote(basket, localized, state);
+    if (result.recommendation)
+      return { stores, recommendation: result.recommendation, exact: true };
+    if (
+      result.exact &&
+      completeChannels.every(
+        (entry) => entry.rows[0]?.price?.channel !== "city",
+      )
+    ) {
+      return { stores, recommendation: null, exact: true };
+    }
     if (state.marketMode === "single")
-      return { stores, recommendation: single };
+      return { stores, recommendation: single, exact: false };
     if (state.marketMode !== "balance")
-      return { stores, recommendation: savings || null };
+      return { stores, recommendation: savings || null, exact: false };
     const pool = single ? [single] : [];
     for (let i = 0; i < lists.length; i++) {
       for (let j = i + 1; j < lists.length; j++) {
@@ -302,7 +399,7 @@
           (b.total + Math.max(0, b.stores - 1) * penalty) ||
         byCost(a, b),
     );
-    return { stores, recommendation: pool[0] };
+    return { stores, recommendation: pool[0], exact: false };
   }
 
   function unitPrice(row) {
@@ -374,6 +471,7 @@
     eligibleOffers,
     quote,
     optimize,
+    exactQuote,
     unitPrice,
     statistics,
   };

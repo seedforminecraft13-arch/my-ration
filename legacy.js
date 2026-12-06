@@ -128,10 +128,11 @@
   }
   window.rationRecipes = R;
   function render() {
+    const stockView = Ration.stockView();
     document.querySelectorAll(".cook").forEach((c) => {
       let q = Number(c.querySelector(".qty").value) || 1;
       let missing = Object.entries(R[c.dataset.recipe])
-        .filter(([i, n]) => !Ration.stockAvailable(i, n * q))
+        .filter(([i, n]) => !stockView(i, n * q))
         .map(([i, n]) => name(i));
       c.querySelector(".availability").textContent = missing.length
         ? "Проверь запас: " + missing.join(", ")
@@ -232,7 +233,8 @@
     render();
   }
 
-  window.rationCook = (name, portions, actual) => {
+  let lastCook = null;
+  window.rationCook = (name, portions, actual, operationId) => {
     if (
       !Object.hasOwn(R, name) ||
       !Number.isInteger(portions) ||
@@ -247,16 +249,27 @@
       ]),
     );
     const next = Ration.read("ration5-extra", state);
+    if (
+      operationId &&
+      next.history.some((entry) => entry.operationId === operationId)
+    ) {
+      throw Error("Эта партия уже записана.");
+    }
+    const now = Date.now();
+    const signature = JSON.stringify([name, portions, amounts]);
+    if (lastCook?.signature === signature && now - lastCook.at < 900)
+      throw Error("Эта партия только что записана.");
     next.history.push({
       n: name,
       q: portions,
       date: Ration.date(),
-      operationId: RationInventory.uid(),
+      operationId: operationId || RationInventory.uid(),
       amounts,
       eaten: 0,
     });
     next.ready[name] = (next.ready[name] || 0) + portions;
     cookingCommit(next, amounts, -1);
+    lastCook = { signature, at: now };
   };
 
   document.querySelectorAll(".cookbtn").forEach((button) => {
@@ -490,15 +503,28 @@
     save();
   };
   $("priceAdd").onclick = () => {
-    let value = num("priceValue");
-    if (!$("priceName").value.trim() || value === null || value < 0) return;
-    d.prices.push({
-      date: date(),
-      name: $("priceName").value,
-      shop: $("priceShop").value,
-      value,
-    });
+    const value = num("priceValue"),
+      name = $("priceName").value.trim(),
+      shop = $("priceShop").value.trim(),
+      day = date();
+    if (!name || !Number.isFinite(value) || value < 0) return;
+    const match = d.prices.some(
+      (row) =>
+        row.date === day &&
+        Ration.normalize(row.name) === Ration.normalize(name) &&
+        Ration.normalize(row.shop || "") === Ration.normalize(shop) &&
+        Math.round(Number(row.value) * 100) === Math.round(value * 100),
+    );
+    if (match) {
+      alert(
+        "Такая покупка уже записана за сегодня. Проверьте историю расходов.",
+      );
+      return;
+    }
+    d.prices.push({ date: day, name, shop, value });
     save();
+    $("priceName").value = "";
+    $("priceValue").value = "";
   };
   document.querySelectorAll(".cook").forEach((c) => {
     let n = c.dataset.recipe,

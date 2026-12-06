@@ -5,6 +5,7 @@ const {
   prepareRows,
   updateHistory,
   readJson,
+  detectMassChange,
 } = require("./market-feed.cjs");
 
 async function main() {
@@ -25,6 +26,9 @@ async function main() {
   if (new Set(targets.map(({ url }) => url.href)).size !== targets.length) {
     throw Error("Дубли URL в конфигурации источников");
   }
+  const existing = validatePrices(
+    JSON.parse(await fs.readFile("prices.json", "utf8")),
+  );
   const results = [];
   for (const { config, url } of targets) {
     try {
@@ -34,6 +38,10 @@ async function main() {
       });
       const payload = await readJson(response);
       const rows = prepareRows(payload, config, observed.toISOString(), today);
+      detectMassChange(
+        existing.filter((row) => row.feed === url.href),
+        rows,
+      );
       results.push({ url: url.href, rows });
       console.log(url.hostname, rows.length, "verified-format observations");
     } catch (error) {
@@ -43,9 +51,6 @@ async function main() {
   }
   if (!results.some(({ rows }) => rows))
     throw Error("Ни одна лента не обновилась. Каталог сохранён.");
-  const existing = validatePrices(
-    JSON.parse(await fs.readFile("prices.json", "utf8")),
-  );
   const prices = updateHistory(existing, results, today);
   const temporary = "prices.json.pending";
   await fs.writeFile(

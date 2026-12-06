@@ -59,6 +59,10 @@
   };
   let photoUrl = "";
   let photoUrls = [];
+  let photoFiles = [];
+  let rotations = [];
+  let photoIndex = 0;
+  let ocrConfidence = null;
   let declaredTotal = null;
   let photoHash = "";
   let generation = 0;
@@ -199,6 +203,16 @@
     if (found.fiscal) fiscal.value = found.fiscal;
     rows.replaceChildren();
     for (const item of found.items) addRow(item);
+    const review = document.getElementById("receiptReview");
+    if (review) {
+      review.hidden = false;
+      review.querySelector("h2").textContent =
+        ocrConfidence != null && ocrConfidence < 70
+          ? "Проверка · требуется внимательная сверка"
+          : "Проверка чека";
+      if (location.hash === "#receipts")
+        review.scrollIntoView({ block: "start" });
+    }
     if (!found.items.length) addRow();
     status.textContent = found.items.length
       ? "Найдено строк: " + found.items.length + ". Сверьте их с чеком."
@@ -224,9 +238,16 @@
           : R.parseReceipt(text);
       generation++;
       photoHash = "";
+      hashing = false;
+      ocrConfidence = null;
       photoUrls.forEach((url) => URL.revokeObjectURL(url));
       photoUrls = [];
       photoUrl = "";
+      if (typeof displayPhoto === "function") {
+        photoFiles = [];
+        rotations = [];
+        displayPhoto();
+      }
       preview.hidden = true;
       run.disabled = true;
       raw.value = /\.json$/i.test(file.name) ? "" : text;
@@ -241,7 +262,7 @@
     }
   };
 
-  async function preparePhoto(source) {
+  async function preparePhoto(source, angle = 0) {
     const image = new Image();
     image.src = source;
     await image.decode();
@@ -250,13 +271,30 @@
       2300 / Math.max(image.naturalWidth, image.naturalHeight),
     );
     const canvas = element("canvas", null, {
-      width: Math.max(1, Math.floor(image.naturalWidth * scale)),
-      height: Math.max(1, Math.floor(image.naturalHeight * scale)),
+      width: Math.max(
+        1,
+        Math.floor(
+          (angle % 180 ? image.naturalHeight : image.naturalWidth) * scale,
+        ),
+      ),
+      height: Math.max(
+        1,
+        Math.floor(
+          (angle % 180 ? image.naturalWidth : image.naturalHeight) * scale,
+        ),
+      ),
     });
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((angle * Math.PI) / 180);
+    const swap = angle % 180 !== 0;
+    const w = swap ? canvas.height : canvas.width,
+      h = swap ? canvas.width : canvas.height;
+    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.restore();
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < frame.data.length; i += 4) {
       const gray =
@@ -288,6 +326,8 @@
   const run = button("Распознать фото", async () => {
     if (!photoUrl || recognizing) return;
     recognizing = true;
+    capture.classList.add("is-scanning");
+    ocrConfidence = null;
     run.disabled = true;
     const token = generation;
     const sources = [...photoUrls];
@@ -309,11 +349,16 @@
         },
       });
       const texts = [];
-      for (const source of sources) {
-        const { data } = await worker.recognize(await preparePhoto(source));
+      const confidences = [];
+      for (const [index, source] of sources.entries()) {
+        const { data } = await worker.recognize(
+          await preparePhoto(source, rotations[index]),
+        );
+        if (Number.isFinite(data.confidence)) confidences.push(data.confidence);
         if (token !== generation) return;
         texts.push(data.text);
       }
+      ocrConfidence = confidences.length ? Math.min(...confidences) : null;
       raw.value = texts.join("\n");
       parse();
     } catch {
@@ -323,6 +368,7 @@
     } finally {
       if (worker) await worker.terminate().catch(() => {});
       recognizing = false;
+      capture.classList.remove("is-scanning");
       run.disabled = !photoUrl;
     }
   });
@@ -347,10 +393,14 @@
     addRow();
     photoHash = "";
     photoUrls.forEach((url) => URL.revokeObjectURL(url));
+    photoFiles = files;
     photoUrls = files.map((file) => URL.createObjectURL(file));
+    rotations = files.map(() => 0);
+    photoIndex = 0;
     photoUrl = photoUrls[0];
-    preview.src = photoUrl;
-    preview.hidden = false;
+    displayPhoto();
+    const review = document.getElementById("receiptReview");
+    if (review) review.hidden = true;
     try {
       const hashes = await Promise.all(
         files.map(async (file) => digest(await file.arrayBuffer())),
@@ -398,13 +448,138 @@
     label("Текст для сверки", raw),
     button("Разобрать текст заново", parse),
   );
-  tools.append(
-    run,
-    label("Электронный чек JSON или TXT", electronic),
-    disclosure,
-    status,
-    form,
+  const filesLabel = (input, title) => {
+    const control = label(title, input);
+    control.className = "file-control";
+    return control;
+  };
+  const capture = element("section", null, { className: "receipt-capture" });
+  const counter = element("p", null, { className: "muted" });
+  const controls = element("div", null, { className: "segments" });
+  const photoFrame = element("div", null, { className: "scan-frame" });
+  const add = element("p", "Фото остаются на устройстве", {
+    className: "muted",
+  });
+  photoFrame.append(preview, add);
+  function displayPhoto() {
+    preview.hidden = !photoUrls.length;
+    controls.hidden = !photoUrls.length;
+    add.hidden = !!photoUrls.length;
+    if (photoUrls.length) preview.src = photoUrls[photoIndex];
+    else preview.removeAttribute("src");
+    preview.style.rotate = (rotations[photoIndex] || 0) + "deg";
+    counter.textContent = photoUrls.length
+      ? `Фото ${photoIndex + 1} из ${photoUrls.length}`
+      : "";
+  }
+  controls.append(
+    button("Следующее фото", () => {
+      if (photoUrls.length) {
+        photoIndex = (photoIndex + 1) % photoUrls.length;
+        displayPhoto();
+      }
+    }),
+    button("Повернуть", () => {
+      rotations[photoIndex] = ((rotations[photoIndex] || 0) + 90) % 360;
+      displayPhoto();
+    }),
+    button("Удалить фото", async () => {
+      if (recognizing || !photoUrls.length) return;
+      const token = ++generation;
+      URL.revokeObjectURL(photoUrls[photoIndex]);
+      photoUrls.splice(photoIndex, 1);
+      photoFiles.splice(photoIndex, 1);
+      rotations.splice(photoIndex, 1);
+      photoIndex = Math.max(0, Math.min(photoIndex, photoUrls.length - 1));
+      photoUrl = photoUrls[0] || "";
+      photoHash = "";
+      displayPhoto();
+      hashing = true;
+      run.disabled = true;
+      try {
+        const hashes = await Promise.all(
+          photoFiles.map(async (file) => digest(await file.arrayBuffer())),
+        );
+        if (token === generation)
+          photoHash =
+            hashes.length === 1
+              ? hashes[0]
+              : hashes.length
+                ? await digest(
+                    new TextEncoder().encode(hashes.sort().join(":")),
+                  )
+                : "";
+      } finally {
+        if (token === generation) {
+          hashing = false;
+          run.disabled = !photoUrls.length;
+        }
+      }
+    }),
   );
+  const qr = button("Прочитать QR на фото", async () => {
+    if (!photoUrl || recognizing) {
+      status.textContent = "Выберите фото с видимым QR-кодом.";
+      return;
+    }
+    qr.disabled = true;
+    try {
+      if (!window.ZXing) {
+        await new Promise((resolve, reject) => {
+          const script = element("script", null, {
+            src: "./vendor/zxing.min.js",
+          });
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.append(script);
+        });
+      }
+      const scanner = new ZXing.BrowserQRCodeReader();
+      let found;
+      try {
+        found = await scanner.decodeFromImageUrl(photoUrls[photoIndex]);
+      } finally {
+        scanner.reset();
+      }
+      const parsed = R.fiscalQR(found.getText());
+      day.value = parsed.day;
+      fiscal.value = parsed.fiscal;
+      declaredTotal = parsed.total;
+      review.hidden = false;
+      status.textContent =
+        "Из QR получены дата, сумма и реквизиты. Состав чека внесите вручную или распознайте фото.";
+    } catch (error) {
+      status.textContent =
+        error instanceof Error && error.message.startsWith("QR")
+          ? error.message
+          : "QR-код не удалось прочитать на выбранном фото.";
+    } finally {
+      qr.disabled = false;
+    }
+  });
+  const imports = element("div", null, { className: "segments" });
+  imports.append(
+    filesLabel(camera, "Снять на камеру"),
+    filesLabel(gallery, "Выбрать фотографии"),
+    filesLabel(electronic, "Электронный чек JSON или TXT"),
+  );
+  cameraLabel.remove();
+  capture.append(photoFrame, counter, controls, imports, run, qr, status);
+  const review = element("section", null, {
+    id: "receiptReview",
+    hidden: true,
+    className: "receipt-review",
+  });
+  review.append(element("h2", "Проверка чека"), disclosure, form);
+  tools.append(
+    capture,
+    button("Ввести чек вручную", () => {
+      review.hidden = false;
+      review.scrollIntoView({ block: "start" });
+    }),
+    review,
+  );
+  displayPhoto();
   addRow();
 
   let committing = false;

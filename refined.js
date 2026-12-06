@@ -2,7 +2,7 @@
   const { element, button } = RationUI;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const root = document.documentElement;
-  const photos = document.querySelectorAll(".dish-photo");
+  const photos = document.querySelectorAll("#recipes .dish-photo");
   const dialog = element("dialog", null, { className: "photo-dialog" });
   dialog.setAttribute("aria-label", "Фотография блюда");
   const title = element("h2");
@@ -21,6 +21,10 @@
     const show = () => {
       title.textContent = name;
       enlarged.style.backgroundPosition = photo.style.backgroundPosition;
+      enlarged.classList.toggle(
+        "category-photo",
+        photo.classList.contains("category-photo"),
+      );
       dialog.showModal();
     };
     photo.onclick = show;

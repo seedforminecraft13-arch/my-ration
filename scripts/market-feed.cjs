@@ -76,6 +76,33 @@ function prepareRows(payload, config, observed, today) {
   });
 }
 
+function detectMassChange(prior, next) {
+  const match = (row) =>
+    JSON.stringify([
+      row.shop,
+      row.region,
+      row.channel,
+      row.storeId,
+      row.sku,
+      row.productId,
+      row.packQuantity,
+      row.conditions,
+    ]);
+  const previous = new Map(
+    prior
+      .filter((row) => !row.historical && row.price > 0)
+      .map((row) => [match(row), row.price]),
+  );
+  const compared = next.filter((row) => previous.has(match(row)));
+  if (compared.length < 10) return;
+  const changed = compared.filter((row) => {
+    const ratio = row.price / previous.get(match(row));
+    return ratio < 0.4 || ratio > 1.6;
+  });
+  if (changed.length > compared.length * 0.5)
+    throw Error("Массовый скачок цен. Снимок требует проверки.");
+}
+
 function updateHistory(existing, results, today) {
   const recent = addDays(today, -90);
   const succeeded = new Set(
@@ -136,4 +163,10 @@ async function readJson(response, maxBytes = 4_000_000) {
   }
 }
 
-module.exports = { approvedSource, prepareRows, updateHistory, readJson };
+module.exports = {
+  approvedSource,
+  prepareRows,
+  updateHistory,
+  readJson,
+  detectMassChange,
+};

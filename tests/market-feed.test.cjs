@@ -110,3 +110,25 @@ test("successful ingestion rejects HTML block pages and large bodies", async () 
     { version: 1 },
   );
 });
+
+test("large unexplained changes do not replace the previous snapshot", () => {
+  const prior = Array.from({ length: 12 }, (_, i) => ({
+    ...row,
+    productId: String(i),
+    price: 100,
+  }));
+  assert.throws(
+    () =>
+      F.detectMassChange(
+        prior,
+        prior.map((entry) => ({ ...entry, price: 200 })),
+      ),
+    /скачок/,
+  );
+  assert.doesNotThrow(() =>
+    F.detectMassChange(
+      prior,
+      prior.map((entry) => ({ ...entry, price: 90 })),
+    ),
+  );
+});

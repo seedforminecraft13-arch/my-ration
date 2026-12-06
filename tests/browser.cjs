@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.0.2";
+let revision = "9.1.0";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.0.2", revision);
+      bytes = bytes.toString().replace("9.1.0", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.0.2";
+  revision = "9.1.0";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -90,7 +90,7 @@ async function testBrowser(name, url) {
   const context = await browser.newContext(mobile);
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
   page.on("dialog", (dialog) => dialog.accept());
   try {
     await migrate(page);
@@ -129,6 +129,16 @@ async function testBrowser(name, url) {
 
     await page.locator('.bottom a[href="#menu"]').click();
     assert.equal(await page.locator(".plan-day").count(), 7);
+    assert.ok(
+      await page
+        .locator("#planGrid")
+        .evaluate(
+          (grid) =>
+            grid.firstElementChild.clientWidth > grid.clientWidth * 0.9 &&
+            grid.scrollWidth > grid.clientWidth,
+        ),
+    );
+
     await page.getByRole("button", { name: "Месяц", exact: true }).click();
     assert.ok((await page.locator(".plan-day").count()) >= 28);
     await page.getByRole("button", { name: "Неделя", exact: true }).click();
@@ -143,6 +153,7 @@ async function testBrowser(name, url) {
     );
 
     await page.locator('.bottom a[href="#shopping"]').click();
+    await page.locator("#marketSettings summary").click();
     await page.getByLabel("Регион закупок").fill("Москва");
     await page.getByLabel("Бюджет на неделю, ₽").fill("1701");
     await page.getByRole("button", { name: "Сохранить настройки" }).click();
@@ -181,6 +192,9 @@ async function testBrowser(name, url) {
     );
 
     await page.locator('.bottom a[href="#diary"]').click();
+    await page
+      .getByRole("link", { name: "Сканировать чек", exact: true })
+      .click();
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     assert.ok(
@@ -242,6 +256,9 @@ async function testBrowser(name, url) {
     assert.match(await page.locator("#expenseTotal").textContent(), /91.8 ₽/);
     await page.locator("#receiptPhoto").setInputFiles(file);
     await page.getByText("Этот файл уже был учтён.").waitFor();
+    await page
+      .getByRole("button", { name: "Ввести чек вручную", exact: true })
+      .click();
     await page.getByLabel("Магазин", { exact: true }).fill("Дикси");
     await page.getByLabel("Название", { exact: true }).fill("Молоко");
     await page.getByLabel("Сумма строки, ₽").fill("91.80");
@@ -277,7 +294,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.0.3";
+    revision = "9.1.1";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -297,8 +314,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.0.3") &&
-            !keys.includes("my-ration-titanium-9.0.2"),
+            keys.includes("my-ration-titanium-9.1.1") &&
+            !keys.includes("my-ration-titanium-9.1.0"),
         ),
     );
     await page.waitForLoadState();
@@ -325,7 +342,7 @@ async function testBrowser(name, url) {
       .click();
     await page.getByText("Списание отменено.").waitFor();
     assert.equal(await page.locator("#s6").inputValue(), "8");
-    await page.evaluate(() => (location.hash = "diary"));
+    await page.evaluate(() => (location.hash = "receipts"));
     await page.getByText("Учтённые чеки", { exact: true }).click();
     await Promise.all([
       page.waitForEvent("framenavigated", {
@@ -444,6 +461,8 @@ async function testBrowser(name, url) {
       "stockpage",
       "recipes",
       "diary",
+      "receipts",
+      "retail",
       "studio",
       "personal",
       "waste",

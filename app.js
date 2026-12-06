@@ -96,6 +96,8 @@
     money,
     displayPlan,
     recipeEquipment: needDevices,
+    datePlan,
+    recipeLink,
     marketRows: () => [
       ...R.features().manualPrices,
       ...livePrices,
@@ -164,35 +166,296 @@
             0,
           ).getDate();
     const start = period === "week" ? base : base.slice(0, 7) + "-01";
-    const options = [["", "Без блюда"], ...names.map((name) => [name, name])];
+    const stockView = R.stockView();
+    const rail = element("nav", null, { className: "week-rail" });
+    rail.setAttribute("aria-label", "Дни плана");
+    grid.before(rail);
+    if (
+      grid.previousElementSibling?.previousElementSibling?.classList.contains(
+        "week-rail",
+      )
+    )
+      grid.previousElementSibling.previousElementSibling.remove();
     for (let i = 0; i < count; i++) {
       const day = R.addDays(start, i);
+      const plan = datePlan(day, state);
       const card = element("div", null, { className: "plan-day" });
+      card.dataset.day = day;
+      const jump = button(dateLabel(day), () => {
+        for (const item of rail.children) item.removeAttribute("aria-current");
+        jump.setAttribute("aria-current", "date");
+        card.scrollIntoView({
+          block: "nearest",
+          inline: "start",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        });
+      });
+      if (i === 0) jump.setAttribute("aria-current", "date");
+      rail.append(jump);
       card.append(element("h3", dateLabel(day)));
-      for (const [slot, label] of [
-        ["breakfast", "Завтрак"],
-        ["lunch", "Обед"],
-        ["dinner", "Ужин"],
-      ]) {
-        const select = picker(
-          options,
-          datePlan(day, state)[slot],
-          label + " " + dateLabel(day),
-        );
+      let total = 0;
+      for (const [slot, label] of RationPlanner.slots) {
+        const name = plan[slot] || "";
+        const portion = plan.portionOverrides?.[slot] || state.portions;
+        const kcal = window.rationNutrition?.(name)?.[0];
+        if (name && kcal) total += kcal * portion;
+        const options = [
+          ["", "Без блюда"],
+          ...names
+            .filter((value) => {
+              const type = RationLibrary.records[value]?.category ?? 1;
+              return (
+                value === name ||
+                type ===
+                  (slot === "breakfast"
+                    ? 0
+                    : slot === "side"
+                      ? 2
+                      : slot === "snack"
+                        ? 3
+                        : 1)
+              );
+            })
+            .map((value) => [value, value]),
+        ];
+        const select = picker(options, name, label + " " + dateLabel(day));
         select.onchange = () => {
           const next = R.features();
-          next.plan[day] = { ...next.plan[day], [slot]: select.value };
+          const previous = next.plan[day] || {};
+          next.plan[day] = {
+            ...previous,
+            [slot]: select.value,
+            generated: { ...previous.generated, [slot]: false },
+            reheat: { ...previous.reheat, [slot]: false },
+          };
           R.saveFeatures(next);
-          renderHome();
-          renderBasket();
+          displayPlan();
+          focusDay(day);
         };
-        const field = element("label", label);
+        const field = element("label", label, { className: "plan-field" });
         field.append(select);
-        card.append(field);
+        if (name) {
+          const record = RationLibrary.records[name];
+          const ready = plan.reheat?.[slot];
+          const selected = element("div", null, { className: "meal-card" });
+          const photo = element("div", null, {
+            className: "dish-photo meal-thumbnail",
+          });
+          paintDish(photo, name);
+          selected.append(
+            photo,
+            element(
+              "p",
+              [
+                record?.minutes && record.minutes + " мин",
+                kcal && Math.round(kcal * portion) + " ккал",
+                ready
+                  ? "Разогрев"
+                  : Object.entries(window.rationRecipes[name] || {}).every(
+                        ([id, n]) => stockView(id, n * portion),
+                      )
+                    ? "Есть в запасах"
+                    : "Проверить продукты",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          );
+          field.append(selected);
+        }
+        const actions = element("details", null, { className: "meal-actions" });
+        actions.append(element("summary", "Действия · " + label));
+        if (name) {
+          const locked = state.planLocks?.[day]?.[slot];
+          const toggle = button(locked ? "Открепить" : "Закрепить", () => {
+            const next = R.features();
+            next.plan[day] = { ...next.plan[day], [slot]: name };
+            next.planLocks[day] = { ...next.planLocks[day], [slot]: !locked };
+            R.saveFeatures(next);
+            displayPlan();
+            focusDay(day);
+          });
+          toggle.setAttribute("aria-pressed", String(!!locked));
+          const fav = button(
+            state.favorites[name] ? "Убрать из избранного" : "В избранное",
+            () => {
+              const next = R.features();
+              next.favorites[name] = !next.favorites[name];
+              R.saveFeatures(next);
+              displayPlan();
+              focusDay(day);
+            },
+          );
+          const portions = element("input", null, {
+            type: "number",
+            min: 1,
+            max: 10,
+            value: portion,
+          });
+          portions.setAttribute("aria-label", "Порции · " + label);
+          portions.onchange = () => {
+            if (!portions.checkValidity() || !portions.value) return;
+            const next = R.features(),
+              previous = next.plan[day] || {};
+            next.plan[day] = {
+              ...previous,
+              portionOverrides: {
+                ...previous.portionOverrides,
+                [slot]: Number(portions.value),
+              },
+            };
+            R.saveFeatures(next);
+            displayPlan();
+            focusDay(day);
+          };
+          const date = element("input", null, { type: "date", value: day });
+          date.setAttribute("aria-label", "Дата переноса · " + label);
+          const move = button("Перенести", () => {
+            if (!R.validDate(date.value) || date.value === day) return;
+            const next = R.features();
+            const destination = datePlan(date.value, next)[slot];
+            if (destination && !confirm("Заменить блюдо в выбранный день?"))
+              return;
+            next.plan[date.value] = {
+              ...next.plan[date.value],
+              [slot]: name,
+              generated: { ...next.plan[date.value]?.generated, [slot]: false },
+              portionOverrides: {
+                ...next.plan[date.value]?.portionOverrides,
+                [slot]: portion,
+              },
+              reheat: { ...next.plan[date.value]?.reheat, [slot]: false },
+            };
+            next.plan[day] = { ...next.plan[day], [slot]: "" };
+            if (next.planLocks[day]) delete next.planLocks[day][slot];
+            R.saveFeatures(next);
+            displayPlan();
+            focusDay(day);
+          });
+          const studio = element("a", "Начать приготовление", {
+            href: "#studio",
+          });
+          studio.onclick = () =>
+            window.RationStudio?.open(
+              name,
+              portion * (plan.batch?.[slot] || 1),
+            );
+          const logged = state.loggedMeals[day]?.[slot];
+          const eat = button(
+            logged ? "Приём пищи записан" : "Отметить приём пищи",
+            () => {
+              const previous = R.features();
+              if (previous.loggedMeals[day]?.[slot] || day > R.date()) return;
+              const diary = R.clone(window.rationDiary);
+              const extra = R.read("ration5-extra", {
+                history: [],
+                ready: {},
+                weights: [],
+              });
+              const nutrients = window.rationNutrition(name) || [];
+              const actual =
+                day === R.date()
+                  ? Math.min(portion, extra.ready[name] || 0)
+                  : 0;
+              if (actual) {
+                const tracks = (extra.history || []).filter(
+                  (entry) => entry.n === name && entry.operationId,
+                );
+                let remaining = Math.max(
+                  0,
+                  actual -
+                    Math.max(
+                      0,
+                      (extra.ready[name] || 0) -
+                        tracks.reduce(
+                          (sum, entry) =>
+                            sum + Math.max(0, entry.q - (entry.eaten || 0)),
+                          0,
+                        ),
+                    ),
+                );
+                for (const entry of tracks) {
+                  const used = Math.min(
+                    remaining,
+                    Math.max(0, entry.q - (entry.eaten || 0)),
+                  );
+                  if (used) {
+                    entry.eaten = (entry.eaten || 0) + used;
+                    remaining -= used;
+                  }
+                }
+                extra.ready[name] -= actual;
+              }
+              diary.food.push({
+                date: day,
+                name,
+                kcal: nutrients[0] != null ? nutrients[0] * portion : null,
+                protein: nutrients[1] != null ? nutrients[1] * portion : null,
+                fat: nutrients[2] != null ? nutrients[2] * portion : null,
+                carbs: nutrients[3] != null ? nutrients[3] * portion : null,
+                planSlot: slot,
+              });
+              previous.loggedMeals[day] = {
+                ...previous.loggedMeals[day],
+                [slot]: true,
+              };
+              R.store.commit({
+                "ration7-data": JSON.stringify(diary),
+                "ration5-extra": JSON.stringify(extra),
+                "ration8-features": JSON.stringify(previous),
+              });
+              Object.assign(window.rationDiary, diary);
+              displayPlan();
+              focusDay(day);
+            },
+          );
+          eat.disabled = !!logged || day > R.date();
+          actions.append(toggle, fav, portions, date, move, studio, eat);
+        }
+        card.append(field, actions);
       }
+      card.prepend(
+        element(
+          "p",
+          total
+            ? "План · ≈ " + Math.round(total) + " ккал"
+            : "Калорийность зависит от выбранных блюд",
+          { className: "day-total" },
+        ),
+      );
       grid.append(card);
     }
+    grid.classList.toggle("week-grid", period === "week");
   }
+
+  function focusDay(day) {
+    const card = $("planGrid").querySelector('[data-day="' + day + '"]');
+    if (card && period === "week") {
+      const grid = $("planGrid");
+      grid.scrollLeft +=
+        card.getBoundingClientRect().left - grid.getBoundingClientRect().left;
+    }
+  }
+
+  function paintDish(photo, name) {
+    const record = RationLibrary.records[name];
+    const legacy = record?.legacy;
+    if (legacy != null) {
+      photo.style.backgroundPosition = `${(legacy % 5) * 25}% ${Math.floor(legacy / 5) * 50}%`;
+      return;
+    }
+    if (record) {
+      photo.classList.add("category-photo");
+      photo.style.backgroundPosition = `${(record.category % 2) * 100}% ${Math.floor(record.category / 2) * 100}%`;
+      photo.setAttribute(
+        "aria-label",
+        "Иллюстрация категории · " + RationLibrary.categories[record.category],
+      );
+    } else photo.classList.add("user-recipe-photo");
+  }
+  window.RationUI.paintDish = paintDish;
 
   function renderHome() {
     const state = R.features();
@@ -200,11 +463,7 @@
     const plan = datePlan(today, state);
     const target = $("todayplan");
     target.replaceChildren();
-    for (const [slot, label] of [
-      ["breakfast", "Завтрак"],
-      ["lunch", "Обед"],
-      ["dinner", "Ужин"],
-    ]) {
+    for (const [slot, label] of RationPlanner.slots) {
       if (!plan[slot]) continue;
       const row = element(
         "span",
@@ -225,7 +484,9 @@
       $("homeBudget").textContent = money(state.budget);
     $("homeMaxBudget").textContent = money(state.maxBudget);
     $("budgetAmount").textContent = money(state.budget);
-    const photo = names.indexOf(plan.dinner || plan.lunch || plan.breakfast);
+    const photo =
+      RationLibrary.records[plan.dinner || plan.lunch || plan.breakfast]
+        ?.legacy ?? -1;
     $("todayCard").style.setProperty(
       "--dish-position",
       photo < 0 ? "0 0" : `${(photo % 5) * 25}% ${Math.floor(photo / 5) * 50}%`,
@@ -237,12 +498,13 @@
       ? "Готовые порции · " +
         ready.map(([name, count]) => name + " × " + count).join(", ")
       : "";
+    const stockView = R.stockView();
     const defaultSuggestions = names
       .filter(
         (name) =>
           canCook(name, state) &&
           Object.entries(window.rationRecipes[name]).every(([id, quantity]) =>
-            R.stockAvailable(id, quantity),
+            stockView(id, quantity),
           ),
       )
       .sort(
@@ -290,6 +552,7 @@
     8: [15, 365, 7.1, 0.7, 80],
     9: [5, 680, 1, 75, 1],
     10: [15, 717, 0.9, 81, 0.1],
+    11: [20, 280, 14, 23, 4],
     13: [15, 378, 11, 4.2, 73],
     14: [12, 360, 12.7, 1, 73],
     15: [10, 379, 13, 6.5, 68],
@@ -308,6 +571,9 @@
     35: [400, 215, 19, 15, 0],
     36: [13, 333, 23, 0.8, 60],
     37: [400, 114, 24, 1.5, 0],
+    38: [200, 125, 17, 5, 3],
+    39: [165, 52, 0.3, 0.2, 14],
+    42: [7, 540, 6, 33, 54],
     40: [20, 145, 21, 5.5, 1.5],
     41: [20, 403, 25, 33, 1.3],
   };
@@ -407,16 +673,86 @@
       placeholder: "Найти рецепт",
     });
     search.setAttribute("aria-label", "Поиск рецептов");
+    const category = picker(
+      [
+        ["", "Все категории"],
+        ...RationLibrary.categories.map((value, i) => [String(i), value]),
+      ],
+      "",
+      "Категория рецепта",
+    );
+    const timing = picker(
+      [
+        ["", "Любое время"],
+        ["15", "До 15 минут"],
+        ["30", "До 30 минут"],
+      ],
+      "",
+      "Время рецепта",
+    );
+    const availability = picker(
+      [
+        ["", "Все рецепты"],
+        ["ready", "Есть продукты"],
+        ["recent", "Недавно приготовленные"],
+      ],
+      "",
+      "Фильтр по запасам",
+    );
+    const calorie = picker(
+      [
+        ["", "Любая калорийность"],
+        ["350", "До 350 ккал"],
+        ["650", "До 650 ккал"],
+      ],
+      "",
+      "Калорийность рецепта",
+    );
+    filters.append(category, timing, availability, calorie);
+    for (const input of [category, timing, availability, calorie])
+      input.onchange = update;
     filters.append(search);
     search.oninput = update;
     function update() {
       const state = R.features();
+      const recent = new Set(
+        (R.read("ration5-extra", {}).history || [])
+          .slice(-20)
+          .map((row) => row.n),
+      );
       for (const card of document.querySelectorAll(".cook")) {
         const name = card.dataset.recipe;
+        const record = RationLibrary.records[name];
         card.closest("details").hidden =
           !R.normalize(name).includes(R.normalize(search.value)) ||
+          (category.value !== "" &&
+            record?.category !== Number(category.value)) ||
+          (timing.value &&
+            (!record || record.minutes > Number(timing.value))) ||
+          (calorie.value &&
+            (window.rationNutrition(name)?.[0] ?? Infinity) >
+              Number(calorie.value)) ||
+          (availability.value === "recent" && !recent.has(name)) ||
+          (availability.value === "ready" &&
+            !Object.entries(window.rationRecipes[name]).every(([id, q]) =>
+              R.stockAvailable(id, q),
+            )) ||
           (onlyFavorites.checked && !state.favorites[name]) ||
           (onlyEquipment.checked && !canCook(name, state));
+      }
+      for (const group of document.querySelectorAll(".library-group")) {
+        const active = !!(
+          search.value ||
+          category.value ||
+          timing.value ||
+          availability.value ||
+          calorie.value ||
+          onlyFavorites.checked ||
+          onlyEquipment.checked
+        );
+        group.hidden =
+          active && !group.querySelector(".library-recipe:not([hidden])");
+        if (active && !group.hidden) group.open = true;
       }
     }
     for (const [input, text] of [
@@ -433,9 +769,8 @@
       const photo = element("div", null, { className: "dish-photo" });
       photo.setAttribute("role", "img");
       photo.setAttribute("aria-label", "Иллюстрация · " + name);
-      const position = names.indexOf(name);
-      photo.style.backgroundPosition = `${(position % 5) * 25}% ${Math.floor(position / 5) * 50}%`;
-      if (position < 15)
+      paintDish(photo, name);
+      if (RationLibrary.records[name])
         card.closest("details").querySelector("summary").after(photo);
       const facts = element("p", null, { className: "recipe-facts" });
       const warning = element("p", null, { className: "equipment-warning" });
@@ -453,6 +788,9 @@
       favorite.className = "favorite";
       paintFavorite(favorite, !!R.features().favorites[name]);
       card.prepend(facts, warning, favorite);
+      card.closest("details").addEventListener("toggle", () => {
+        if (card.closest("details").open) recipeFacts(card, R.features());
+      });
       card
         .querySelector(".qty")
         .addEventListener("input", () => recipeFacts(card, R.features()));
@@ -471,13 +809,14 @@
     const today = R.date();
     const days = Array.from({ length: 7 }, (_, index) => {
       const day = R.addDays(today, index);
-      const meals = Object.values(datePlan(day, state)).map((name) => {
+      const planned = datePlan(day, state);
+      const meals = RationPlanner.slots.map(([slot]) => {
+        const name = planned[slot];
+        const quantity = planned.portionOverrides?.[slot] || state.portions;
         const used =
-          day === today
-            ? Math.min(state.portions, Number(ready[name]) || 0)
-            : 0;
+          day === today ? Math.min(quantity, Number(ready[name]) || 0) : 0;
         if (used) ready[name] -= used;
-        return { name, portions: state.portions - used };
+        return { name, portions: quantity - used };
       });
       return [day, meals];
     });
@@ -532,6 +871,12 @@
       priceStatus.startsWith("Загрузка"),
     );
     $("marketRecommendation").replaceChildren();
+    $("marketArea").textContent =
+      [state.region, state.locality].filter(Boolean).join(" · ") ||
+      "Район не выбран";
+    $("marketUpdated").textContent = "Подтверждённый снимок ещё не опубликован";
+    $("marketCoverage").textContent = "0%";
+    $("marketTotal").textContent = "Нет оценки";
     const all = [
       ...state.manualPrices,
       ...livePrices,
@@ -634,14 +979,108 @@
     }
     const actual = M.eligibleOffers(all, state, today);
     const stale = M.eligibleOffers(all, state, today, true);
-    const { stores, recommendation } = M.optimize(basket, actual, state);
+    const { stores } = M.optimize(basket, actual, state);
+    const confirmed = actual.filter(
+      (row) =>
+        row.channel !== "city" &&
+        row.origin === "catalog" &&
+        row.available === true,
+    );
+    const result = M.optimize(basket, confirmed, state);
+    const recommendation = result.recommendation;
+    const estimate = M.optimize(
+      basket,
+      actual.filter(
+        (row) =>
+          row.origin === "manual" ||
+          row.channel === "city" ||
+          row.available == null,
+      ),
+      state,
+    ).recommendation;
+    const historicalEstimate = basket.reduce(
+      (summary, item) => {
+        const row = stale
+          .filter(
+            (candidate) =>
+              candidate.productId === item.id && candidate.origin === "receipt",
+          )
+          .sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (row) {
+          summary.total +=
+            Math.ceil(item.quantity / row.packQuantity) * row.price;
+          summary.covered++;
+        }
+        return summary;
+      },
+      { total: 0, covered: 0 },
+    );
+    $("marketCoverage").textContent =
+      M.quote(basket, confirmed, state.alternatives).coverage + "%";
+    $("marketTotal").textContent = recommendation
+      ? money(recommendation.total)
+      : "Нет оценки";
+    $("marketArea").textContent =
+      [state.region, state.locality].filter(Boolean).join(" · ") ||
+      "Район не выбран";
+    const timestamp = livePrices
+      .map((row) => row.receivedAt)
+      .filter(Boolean)
+      .sort()
+      .at(-1);
+    $("marketUpdated").textContent = timestamp
+      ? "Последний снимок · " +
+        new Date(timestamp).toLocaleString("ru-RU", {
+          timeZone: "Europe/Moscow",
+        })
+      : "Подтверждённый снимок ещё не опубликован";
     const coverage = M.quote(basket, actual, state.alternatives).coverage;
     const recommendationView = $("marketRecommendation");
     recommendationView.replaceChildren(element("h3", "Рекомендация"));
     recommendationView.append(
       element("p", "Покрытие актуальными ценами: " + coverage + "%."),
     );
+    if (estimate)
+      recommendationView.append(
+        element(
+          "p",
+          "Ориентир по городским или вручную внесённым ценам · " +
+            money(estimate.total),
+        ),
+      );
+    else if (historicalEstimate.covered === basket.length && basket.length)
+      recommendationView.append(
+        element(
+          "p",
+          "Ориентир по вашим чекам · " +
+            money(historicalEstimate.total) +
+            " · без текущих сборов",
+        ),
+      );
+    if (
+      historicalEstimate.covered > 0 &&
+      historicalEstimate.covered < basket.length
+    )
+      recommendationView.append(
+        element(
+          "p",
+          "По вашим чекам известна часть: " +
+            historicalEstimate.covered +
+            " из " +
+            basket.length +
+            " · ≈ " +
+            money(historicalEstimate.total),
+        ),
+      );
     if (recommendation) {
+      recommendationView.append(
+        element(
+          "p",
+          result.exact
+            ? "Точный перебор доступных предложений."
+            : "Приближённое сравнение. Возможны более дешёвые сочетания.",
+        ),
+      );
       recommendationView.append(
         element(
           "p",
@@ -716,6 +1155,13 @@
         groups.push({ ...M.quote(basket, []), label: shop, key: "" });
       for (const { label, total, coverage, rows, problem } of groups) {
         const card = section(label);
+        if (window.RationRetail)
+          card.prepend(
+            window.RationRetail.badge(
+              shop,
+              total === null ? "unavailable" : "idle",
+            ),
+          );
         card.append(
           element(
             "p",
@@ -1054,12 +1500,60 @@
         });
       },
     );
+    const zone = element("p", null, {
+      id: "marketArea",
+      className: "experience-kicker",
+    });
+    const buyMode = element("div", null, { className: "segments" });
+    const modes = [
+      ["auto", "Лучший вариант"],
+      ["delivery", "Доставка"],
+      ["self", "Забрать самому"],
+    ];
+    for (const [key, title] of modes) {
+      const option = button(title, () => {
+        R.saveFeatures({ ...R.features(), purchaseMode: key });
+        for (const node of buyMode.children)
+          node.setAttribute("aria-pressed", String(node.dataset.mode === key));
+      });
+      option.dataset.mode = key;
+      option.setAttribute("aria-pressed", String(state.purchaseMode === key));
+      buyMode.append(option);
+    }
+    const settings = element("details", null, { id: "marketSettings" });
+    settings.append(element("summary", "Район, магазины и бюджет"), form);
+    const display = section(
+      "Анализ закупки",
+      zone,
+      element("p", "Подтверждённая стоимость", { className: "muted" }),
+      element("p", "Нет оценки", {
+        id: "marketTotal",
+        className: "experience-number",
+      }),
+      element("p", "0%", {
+        id: "marketCoverage",
+        className: "market-coverage",
+      }),
+      element("p", null, { id: "marketUpdated", className: "muted" }),
+      buyMode,
+      button("Загрузить последний снимок", () => loadCatalog()),
+      button("Настройки закупок", () => {
+        settings.open = !settings.open;
+        if (settings.open) settings.scrollIntoView({ block: "start" });
+      }),
+      element("a", "Знаки магазинов", {
+        href: "#retail",
+        className: "control-link",
+      }),
+    );
+    display.className = "market-hero";
+    $("shopping8").append(display);
     $("shopping8").append(
       section(
         "Корзина на неделю",
         element("p", null, { id: "basketDates" }),
         element("ul", null, { id: "basketItems" }),
-        form,
+        settings,
         element("p", null, { id: "priceImportStatus", role: "status" }),
       ),
       section(
@@ -1111,7 +1605,11 @@
     renderBasket();
     const state = R.features();
     for (const card of document.querySelectorAll(".cook"))
-      recipeFacts(card, state);
+      if (
+        card.closest("details").open &&
+        card.closest("details").getClientRects().length
+      )
+        recipeFacts(card, state);
   }
 
   if (!R.store.getItem("ration-start"))
@@ -1212,27 +1710,35 @@
     });
   });
   refresh();
-  fetch("./prices.json")
-    .then((response) => {
+  let catalogLoading = false;
+  async function loadCatalog() {
+    if (catalogLoading) return;
+    catalogLoading = true;
+    priceStatus = "Загрузка последнего опубликованного снимка…";
+    refresh();
+    try {
+      const response = await fetch("./prices.json", { cache: "no-cache" });
       if (!response.ok) throw Error();
-      return response.json();
-    })
-    .then((payload) => {
-      livePrices = R.validatePrices(payload).map((row) => ({
+      const payload = await response.json();
+      const received = R.validatePrices(payload).map((row) => ({
         ...row,
         origin: "catalog",
       }));
+      if (received.length || !livePrices.length) livePrices = received;
       priceStatus = livePrices.length
-        ? "Цены из публичного каталога. Актуальность проверяется по каждой позиции."
+        ? "Опубликованный снимок загружен. Актуальность проверяется по каждой позиции."
         : "Для автоматического каталога пока нет разрешённых источников. Доступен импорт цен.";
-    })
-    .catch(() => {
-      priceStatus = "Каталог недоступен. Можно использовать локальный импорт.";
-    })
-    .finally(() => {
+    } catch {
+      priceStatus = livePrices.length
+        ? "Обновление недоступно. Показан предыдущий снимок со своими датами."
+        : "Каталог недоступен. Можно использовать локальный импорт.";
+    } finally {
+      catalogLoading = false;
       refresh();
       dispatchEvent(new Event("ration-catalog"));
-    });
+    }
+  }
+  loadCatalog();
   if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker
       .register("./sw.js")

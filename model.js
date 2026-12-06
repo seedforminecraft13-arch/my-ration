@@ -229,25 +229,32 @@
     return day.toISOString().slice(0, 10);
   }
 
-  function stockAvailable(id, quantity, day = date()) {
-    const field = root.document.getElementById("s" + id);
-    const expiry = read("ration7-data", {}).expiry?.[id];
-    if (field && field.value !== "" && root.RationInventory) {
-      const inventory = root.RationInventory.inventory();
-      if (inventory.batches.some((batch) => batch.productId === String(id))) {
-        return (
-          root.RationInventory.available(inventory, String(id), day) +
-            0.00001 >=
-          quantity
+  function stockView(day = date()) {
+    const expiry = read("ration7-data", {}).expiry || {};
+    const inventory = root.RationInventory?.inventory();
+    const available = new Map();
+    const tracked = new Set();
+    for (const batch of inventory?.batches || []) {
+      tracked.add(batch.productId);
+      if (root.RationInventory.usable(batch, day))
+        available.set(
+          batch.productId,
+          (available.get(batch.productId) || 0) + batch.quantity,
         );
-      }
     }
-    return (
-      !!field &&
-      field.value !== "" &&
-      Number(field.value) + 0.00001 >= quantity &&
-      (!expiry || expiry >= day)
-    );
+    return (id, quantity) => {
+      const field = root.document?.getElementById("s" + id);
+      if (!field || field.value === "") return false;
+      if (tracked.has(String(id)))
+        return (available.get(String(id)) || 0) + 0.00001 >= quantity;
+      return (
+        Number(field.value) + 0.00001 >= quantity &&
+        (!expiry[id] || expiry[id] >= day)
+      );
+    };
+  }
+  function stockAvailable(id, quantity, day = date()) {
+    return stockView(day)(id, quantity);
   }
 
   function features() {
@@ -265,6 +272,7 @@
       loyalty: {},
       promotions: false,
       marketMode: "savings",
+      purchaseMode: "auto",
       portions: 1,
       alternatives: false,
       stopPenalty: 50,
@@ -273,6 +281,11 @@
       favoriteProducts: {},
       preferredStores: {},
       preferences: {},
+      planMode: "balanced",
+      planSerial: 0,
+      planLocks: {},
+      profile91: {},
+      loggedMeals: {},
       customRecipes: {},
       theme: "dark",
       manualPrices: [],
@@ -385,6 +398,28 @@
       ...(loyalty ? { loyalty } : {}),
       ...(total ? { declaredTotal: Number(total[1].replace(",", ".")) } : {}),
     };
+  }
+
+  function fiscalQR(value) {
+    const params = new URLSearchParams(value.trim());
+    const t = params.get("t"),
+      s = params.get("s"),
+      fn = params.get("fn"),
+      document = params.get("i"),
+      fp = params.get("fp"),
+      type = params.get("n");
+    if (
+      !/^\d{8}T\d{4}(?:\d{2})?$/.test(t || "") ||
+      !/^\d{1,9}\.\d{2}$/.test(s || "") ||
+      !/^\d{16}$/.test(fn || "") ||
+      !/^\d{1,12}$/.test(document || "") ||
+      !/^\d{1,12}$/.test(fp || "") ||
+      type !== "1"
+    )
+      throw Error("QR-код не похож на чек покупки.");
+    const day = t.slice(0, 4) + "-" + t.slice(4, 6) + "-" + t.slice(6, 8);
+    if (!validDate(day)) throw Error("Некорректная дата в QR-коде.");
+    return { day, total: Number(s), fiscal: [fn, document, fp].join(":") };
   }
 
   function structuredReceipt(input) {
@@ -701,11 +736,13 @@
     validDate,
     addDays,
     stockAvailable,
+    stockView,
     features,
     saveFeatures,
     normalize,
     parseReceipt,
     structuredReceipt,
+    fiscalQR,
     shops,
     validatePrices,
     missingBasket,

@@ -510,7 +510,10 @@
         (savedPlace && row.place !== savedPlace)
       )
         continue;
-      const box = element("details");
+      const box = element("details", null, { className: "stock-lot" });
+      const soon = row.expiry && row.expiry <= R.addDays(R.date(), 2);
+      if (soon)
+        box.dataset.urgency = row.expiry < R.date() ? "expired" : "soon";
       box.append(
         element(
           "summary",

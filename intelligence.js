@@ -235,6 +235,40 @@
     const availableEquipment = equipment.filter(
       (name) => state.equipment[name] !== false,
     );
+    const today = R.date(),
+      near = R.addDays(today, 2);
+    const amounts = new Map(),
+      close = new Map(),
+      losses = new Map(),
+      rates = new Map();
+    for (const row of inventory.batches) {
+      if (!I.usable(row, today)) continue;
+      amounts.set(
+        row.productId,
+        (amounts.get(row.productId) || 0) + row.quantity,
+      );
+      if (row.expiry && row.expiry <= near)
+        close.set(row.productId, (close.get(row.productId) || 0) + 1);
+    }
+    for (const row of inventory.journal)
+      if (row.type === "waste" && !row.undone)
+        losses.set(row.productId, (losses.get(row.productId) || 0) + 1);
+    for (const row of priceList) {
+      if (
+        row.channel === "city" ||
+        M.dayAge(row.date, today) < 0 ||
+        M.dayAge(row.date, today) > 30 ||
+        !(row.packQuantity > 0)
+      )
+        continue;
+      rates.set(
+        row.productId,
+        Math.min(
+          rates.get(row.productId) ?? Infinity,
+          row.price / row.packQuantity,
+        ),
+      );
+    }
     const use = (key) => state.preferences.factors?.[key] !== false;
     return recipes
       .filter(
@@ -247,43 +281,21 @@
       .map((name) => {
         const ids = Object.keys(window.rationRecipes[name]);
         const values = Object.entries(window.rationRecipes[name]);
-        const available = values.filter(([id, qty]) =>
-          R.stockAvailable(id, qty * state.portions),
+        const available = values.filter(
+          ([id, qty]) =>
+            (amounts.get(id) || 0) + 0.00001 >= qty * state.portions,
         ).length;
-        const expiring = inventory.batches.filter(
-          (row) =>
-            ids.includes(row.productId) &&
-            I.usable(row) &&
-            row.expiry &&
-            row.expiry <= R.addDays(R.date(), 2),
-        ).length;
-        const wasted = inventory.journal.filter(
-          (entry) =>
-            entry.type === "waste" &&
-            ids.includes(entry.productId) &&
-            !entry.undone,
-        ).length;
+        const expiring = ids.reduce((sum, id) => sum + (close.get(id) || 0), 0);
+        const wasted = ids.reduce((sum, id) => sum + (losses.get(id) || 0), 0);
         const repeats = history
           .slice(-8)
           .filter((entry) => entry.n === name).length;
         const liked = ids.filter((id) =>
           state.preferences.likes?.includes(id),
         ).length;
-        const estimated = values.map(([id, qty]) => {
-          const matching = priceList.filter(
-            (row) =>
-              row.productId === id &&
-              row.channel !== "city" &&
-              M.dayAge(row.date, R.date()) >= 0 &&
-              M.dayAge(row.date, R.date()) <= 30,
-          );
-          if (!matching.length) return null;
-          return (
-            qty *
-            state.portions *
-            Math.min(...matching.map((row) => row.price / row.packQuantity))
-          );
-        });
+        const estimated = values.map(([id, qty]) =>
+          rates.has(id) ? qty * state.portions * rates.get(id) : null,
+        );
         const cost = estimated.includes(null)
           ? null
           : estimated.reduce((sum, value) => sum + value, 0);
@@ -313,44 +325,89 @@
 
   const planButtons = element("div", null, { className: "plan-generation" });
   const planMessage = element("p", null, { role: "status" });
+  const modes = picker(
+    [
+      ["economy", "Экономичное меню"],
+      ["balanced", "Сбалансированное разнообразие"],
+      ["variety", "Максимальное разнообразие"],
+    ],
+    initial.planMode,
+    "Режим планирования",
+  );
   const generate = (special) => {
     const state = R.features();
-    const list = rank(state);
-    if (!list.length) {
-      planMessage.textContent =
-        "Для выбранных ограничений пока нет подходящих рецептов.";
-      return;
-    }
-    const day = $("planDate").value || R.date();
-    const mealCount = state.preferences.meals || 3;
-    const mealSlots =
-      mealCount === 1
-        ? ["dinner"]
-        : mealCount === 2
-          ? ["breakfast", "dinner"]
-          : ["breakfast", "lunch", "dinner"];
-    const cooks = state.preferences.cooks || 7;
-    const steps = special ? 1 : 7;
-    for (let i = 0; i < steps; i++) {
-      const target = R.addDays(day, i);
-      if (!special && state.plan[target]) continue;
-      const row = { breakfast: "", lunch: "", dinner: "" };
-      const cycle = Math.floor((i * cooks) / 7);
-      mealSlots.forEach((slot, index) => {
-        row[slot] = list[(cycle * mealCount + index) % list.length].name;
-      });
-      state.plan[target] = row;
-    }
-    R.saveFeatures(state);
+    const ranked = new Map(rank(state).map((item) => [item.name, item]));
+    const candidates = recipes.map((name) => {
+      const meta = RationLibrary.records[name];
+      const item = ranked.get(name);
+      const recipe = window.rationRecipes[name];
+      const category = meta?.category ?? 1;
+      const isRice = Object.hasOwn(recipe, "8");
+      const garnish = Object.keys(recipe).find((id) =>
+        ["7", "8", "13", "21", "29"].includes(id),
+      );
+      return {
+        name,
+        category,
+        blocked: !item || state.preferences.excludedDishes?.includes(name),
+        method: meta?.method,
+        main: meta?.main,
+        garnish,
+        minutes: meta?.minutes,
+        stock: item ? item.available / Math.max(1, item.total) : 0,
+        expiry: item?.expiring,
+        cost: item?.cost,
+        protein: window.rationNutrition(name)?.[1],
+        preference:
+          (window.rationDiary.ratings[name] || 0) +
+          (state.favorites[name] ? 4 : 0),
+        batchDays: category === 1 && !isRice && meta?.method !== "cold" ? 2 : 1,
+      };
+    });
+    const data = R.read("ration5-extra", {});
+    const meals = RationPlanner.build({
+      start: $("planDate").value || R.date(),
+      days: special ? 1 : 7,
+      mode: modes.value,
+      serial: state.planSerial,
+      existing: state.plan,
+      locks: state.planLocks,
+      recipes: candidates,
+      history: [
+        ...window.rationDiary.food,
+        ...(data.history || []).map((row) => ({ name: row.n, date: row.date })),
+      ],
+      ready: data.ready,
+      portions: state.portions,
+      meals: state.preferences.meals || 3,
+      cookDays: state.preferences.cooks || 4,
+      repeatGap: state.preferences.repeatGap || 3,
+      budget: state.budget,
+      keepManual: !special,
+    });
+    R.saveFeatures({
+      ...state,
+      plan: { ...state.plan, ...meals.plan },
+      planMode: modes.value,
+      planSerial: state.planSerial + 1,
+    });
     displayPlan();
-    planMessage.textContent = special
-      ? "Особое меню сохранено на выбранный день."
-      : "Дни без ручного плана заполнены.";
+    planMessage.textContent =
+      (meals.issues.length
+        ? "Проверьте ограничения и закрепления. Не подобрано или конфликтует: " +
+          meals.issues.length +
+          ". "
+        : "План обновлён. Закреплённые блюда сохранены. ") +
+      "Покрытие ориентировочными ценами: " +
+      meals.costCoverage +
+      "%.";
   };
   planButtons.append(
+    label("Режим планирования", modes),
     button("Подобрать неделю", () => generate(false)),
     button("Особое меню на выбранный день", () => {
-      if (confirm("Заменить меню выбранного дня?")) generate(true);
+      if (confirm("Заменить незакреплённые блюда выбранного дня?"))
+        generate(true);
     }),
     planMessage,
   );
@@ -642,7 +699,7 @@
         element("a", "Настроить питание", { href: "#personal" }),
       );
     const links = {
-      receipts: ["К чекам", "#diary"],
+      receipts: ["К чекам", "#receipts"],
       stock: ["Добавить запасы", "#stockpage"],
       studio: ["Начать готовить", "#studio"],
       plan: ["Открыть меню", "#menu"],
