@@ -1,1 +1,91 @@
-const C='ration7-v1';self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png']))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===self.location.origin)e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r|| (e.request.mode==='navigate'?caches.match('./index.html'):Response.error()))))});
+const CACHE = "my-ration-titanium-8.0.0";
+const ROOT = new URL("./", self.location);
+const SHELL = [
+  "index.html",
+  "titanium.css",
+  "model.js",
+  "recipes.js",
+  "legacy.js",
+  "app.js",
+  "receipts.js",
+  "manifest.webmanifest",
+  "icon-192.png",
+  "icon-512.png",
+  "dishes.webp",
+  "prices.json",
+];
+const OCR = [
+  "ocr/tesseract.min.js",
+  "ocr/worker.min.js",
+  "ocr/tesseract-core-lstm.wasm.js",
+  "ocr/rus.traineddata.gz",
+];
+const local = (path) => new URL(path, ROOT).href;
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(
+          [...SHELL, ...OCR].map(
+            (path) => new Request(local(path), { cache: "reload" }),
+          ),
+        ),
+      ),
+  );
+});
+self.addEventListener("message", (event) => {
+  if (event.data === "activate-update") event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (key) =>
+                key !== CACHE &&
+                (key.startsWith("my-ration-titanium-") || key === "ration7-v1"),
+            )
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || !request.url.startsWith(ROOT.href)) return;
+  if (request.mode === "navigate") {
+    event.respondWith(
+      caches.open(CACHE).then((cache) => cache.match(local("index.html"))),
+    );
+    return;
+  }
+  if (request.url === local("prices.json")) {
+    event.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        try {
+          const response = await fetch(request, { cache: "no-cache" });
+          if (response.ok) {
+            await cache.put(request, response.clone());
+            return response;
+          }
+        } catch {
+          // Use the last catalog downloaded on this device.
+        }
+        return cache.match(request);
+      }),
+    );
+    return;
+  }
+  if ([...SHELL, ...OCR].some((path) => local(path) === request.url)) {
+    event.respondWith(
+      caches
+        .open(CACHE)
+        .then(async (cache) => (await cache.match(request)) || fetch(request)),
+    );
+  }
+});
