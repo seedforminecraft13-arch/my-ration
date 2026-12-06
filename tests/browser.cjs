@@ -513,7 +513,10 @@ async function testStoreLocator(page) {
   await page.addInitScript(() => {
     const fetch = window.fetch.bind(window);
     window.fetch = (input, options) => {
-      const url = new URL(input, location.href);
+      const url = new URL(
+        input instanceof Request ? input.url : input,
+        location.href,
+      );
       if (url.hostname === "nominatim.openstreetmap.org")
         return Promise.resolve(
           Response.json([

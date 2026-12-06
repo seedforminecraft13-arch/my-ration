@@ -28,7 +28,10 @@
   let picking = false;
   let waitUntil = 0;
   const cooldown = new Map();
-  const addressCache = new Map();
+  const addressCacheKey = "ration-map-addresses";
+  const addressCache = new Map(
+    Object.entries(readCache("sessionStorage", addressCacheKey)),
+  );
   const memory = new Map();
   let snapshot;
 
@@ -143,7 +146,7 @@
     element("summary", "Как используется геопозиция"),
     element(
       "small",
-      "При поиске координаты передаются Overpass, а запрос адреса — Nominatim. Онлайн-подложка загружается с серверов OSM. Геопозиция устройства не сохраняется.",
+      "Координаты передаются Overpass, текст адреса — сервису поиска адресов. Указывайте общедоступное место без личных данных. Онлайн-подложка загружается с серверов OSM. Геопозиция устройства не сохраняется.",
     ),
   );
   const savedHeading = element("h2", "Сохранённые магазины");
@@ -471,11 +474,9 @@
 
   const cacheKey = () =>
     [center.lat.toFixed(5), center.lon.toFixed(5), value()].join(",");
-  function readCache() {
+  function readCache(storage = "localStorage", key = "ration-osm-search") {
     try {
-      const entries = JSON.parse(
-        localStorage.getItem("ration-osm-search") || "{}",
-      );
+      const entries = JSON.parse(window[storage].getItem(key) || "{}");
       return entries && typeof entries === "object" ? entries : {};
     } catch {
       return {};
@@ -658,6 +659,14 @@
         if (addressCache.size >= 20)
           addressCache.delete(addressCache.keys().next().value);
         addressCache.set(key, matches);
+        try {
+          sessionStorage.setItem(
+            addressCacheKey,
+            JSON.stringify(Object.fromEntries(addressCache)),
+          );
+        } catch {
+          /* Continue with the in-memory address cache. */
+        }
       }
       candidates.replaceChildren(
         ...matches.map((point) =>

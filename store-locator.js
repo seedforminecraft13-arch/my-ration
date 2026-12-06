@@ -18,8 +18,6 @@
   };
   const radii = [500, 1000, 2000, 3000, 5000];
   const home = { label: "Рассказовка, Москва", lat: 55.6326, lon: 37.3341 };
-  const overpass = "https://overpass.private.coffee/api/interpreter";
-  const geocoder = "https://nominatim.openstreetmap.org/search";
   const ttl = 24 * 60 * 60 * 1000;
   const normalize = (value) =>
     String(value ?? "")
@@ -191,11 +189,23 @@
     }
   }
 
-  function search(center, radius) {
-    const params = new URLSearchParams({ data: query(center, radius) });
-    return getJson(`${overpass}?${params}`).then((data) =>
-      parse(data, center, radius),
-    );
+  async function endpoint(service) {
+    // Read runtime configuration outside the PWA shell cache so a public service can be changed or switched off.
+    const services = await getJson("./map-services.json", {
+      cache: "no-cache",
+    });
+    if (!services?.[service]) throw Error("Онлайн-поиск временно отключён.");
+    const url = new URL(services[service]);
+    if (url.protocol !== "https:" || url.username || url.password)
+      throw Error("Недопустимый адрес картографического сервиса.");
+    return url;
+  }
+
+  async function search(center, radius) {
+    const data = query(center, radius);
+    const url = await endpoint("overpass");
+    url.searchParams.set("data", data);
+    return parse(await getJson(url), center, radius);
   }
 
   async function geocode(place) {
@@ -206,7 +216,9 @@
       countrycodes: "ru",
       "accept-language": "ru",
     });
-    const data = await getJson(`${geocoder}?${params}`);
+    const url = await endpoint("geocoder");
+    for (const [key, value] of params) url.searchParams.set(key, value);
+    const data = await getJson(url);
     if (!Array.isArray(data)) throw Error("Сервис не вернул список адресов.");
     return data
       .map((item) => ({

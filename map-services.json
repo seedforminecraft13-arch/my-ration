@@ -1,0 +1,4 @@
+{
+  "overpass": "https://overpass.private.coffee/api/interpreter",
+  "geocoder": "https://nominatim.openstreetmap.org/search"
+}
