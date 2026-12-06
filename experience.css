@@ -660,3 +660,19 @@ input[type="date"] {
   display: flex;
   align-items: center;
 }
+
+.retail-mark {
+  background: #000;
+}
+.retail-emblem {
+  width: clamp(54px, 19vw, 84px);
+  aspect-ratio: 1;
+  display: block;
+  background-image: url("./icons/retail/titanium-retail.webp");
+  background-repeat: no-repeat;
+  background-size: 200% 200%;
+  flex: 0 0 auto;
+}
+.retail-collection .retail-emblem {
+  width: clamp(75px, 32vw, 134px);
+}

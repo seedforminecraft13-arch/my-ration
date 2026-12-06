@@ -1,33 +1,22 @@
 (() => {
   const { $, element, button } = RationUI;
   const marks = {
-    Перекрёсток: {
-      file: "perekrestok-white.svg",
-      note: "Официальная белая версия на тёмном фоне.",
-    },
-    Пятёрочка: {
-      file: "pyaterochka-white.png",
-      note: "Официальный одноцветный блок на чёрной плашке.",
-    },
-    Магнит: {
-      note: "В публичном медиабанке не подтверждён подходящий одноцветный материал для этой композиции.",
-    },
-    Дикси: {
-      note: "Условия применения актуальной монохромной версии не подтверждены.",
-    },
+    Перекрёсток: "0% 0%",
+    Пятёрочка: "100% 0%",
+    Дикси: "0% 100%",
+    Магнит: "100% 100%",
   };
   function badge(name, current = "idle") {
-    const entry = marks[name];
+    const position = marks[name];
     const face = element("span", null, { className: "retail-mark" });
     face.dataset.state = current;
-    if (entry?.file)
-      face.append(
-        element("img", null, {
-          src: "./icons/retail/" + entry.file,
-          alt: name,
-        }),
-      );
-    else face.append(element("span", name, { className: "retail-label" }));
+    if (position) {
+      const symbol = element("span", null, { className: "retail-emblem" });
+      symbol.setAttribute("role", "img");
+      symbol.setAttribute("aria-label", name);
+      symbol.style.backgroundPosition = position;
+      face.append(symbol);
+    } else face.append(element("span", name, { className: "retail-label" }));
     return face;
   }
   window.RationRetail = { badge };
@@ -48,13 +37,9 @@
     for (const node of controls.children)
       node.setAttribute("aria-pressed", String(node.dataset.state === key));
     cardList.replaceChildren();
-    for (const [name, entry] of Object.entries(marks)) {
+    for (const name of Object.keys(marks)) {
       const card = element("section");
-      card.append(
-        badge(name, key),
-        element("h2", name),
-        element("p", entry.note),
-      );
+      card.append(badge(name, key), element("h2", name));
       cardList.append(card);
     }
   }
@@ -75,7 +60,7 @@
     themes,
     element(
       "p",
-      "Демонстрация состояний. Приложение не представляет торговые сети.",
+      "Металлические иллюстрации по предоставленному изображению. Приложение не представляет торговые сети.",
     ),
     cardList,
   );
