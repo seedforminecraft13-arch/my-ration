@@ -39,3 +39,17 @@
 | Настройки | [Снимок](docs/tz8-v11/personal.jpg) |
 
 [Покадровая демонстрация панели выбора](docs/tz8-v11/picker.mp4). Девять маршрутов проверены в Chromium на 320 × 568, 402 × 874 и 1440 × 900. Горизонтального переполнения и ошибок JavaScript не обнаружено. При выключенных анимациях проверены мгновенное открытие панели, Escape и восстановление фокуса на кнопке.
+
+## ТЗ №9
+
+| Маршрут | Материалы |
+| --- | --- |
+| Главная | [До](docs/tz8-v11/home.jpg) · [После](docs/tz9/home.jpg) |
+| Кухня | [До](docs/tz8-v11/menu.jpg) · [Календарь](docs/tz9/menu.jpg) · [Выбор блюда](docs/tz9/recipe-picker.jpg) |
+| Рецепты | [До](docs/tz8-v11/recipes.jpg) · [Каталог](docs/tz9/recipes.jpg) · [Карточка](docs/tz9/recipe-detail.jpg) · [Фильтры](docs/tz9/recipe-filters.jpg) |
+| Закупки | [Закупки](docs/tz9/shopping.jpg) · [Карта](docs/tz9/stores.jpg) |
+| Запасы | [Снимок](docs/tz9/stockpage.jpg) |
+| Дневник и чеки | [Дневник](docs/tz9/diary.jpg) · [Сканер](docs/tz9/receipts.jpg) · [Синтетический чек](docs/tz9/receipt-review.jpg) |
+| Настройки и архив | [Настройки](docs/tz9/personal.jpg) · [Архив](docs/tz9/legacy-archive.jpg) |
+
+[Переход между днями календаря](docs/tz9/calendar.mp4). Фактические варианты покупки остаются без подтверждённых сумм до появления разрешённого источника.
