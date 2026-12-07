@@ -163,3 +163,22 @@ test("receipt retry prefers arithmetic and respects explicit discounts", () => {
     true,
   );
 });
+
+test("receipt aliases preserve universal ingredients without guessing mixed products", () => {
+  const products = {
+    cheese: { name: "Сыр" },
+    melted: { name: "Плавленый сыр" },
+    butter: { name: "Сливочное масло" },
+    rice: { name: "Рис" },
+  };
+  assert.equal(
+    R.receiptProductMatch("Сыр плавленый 150 г", products),
+    "melted",
+  );
+  assert.equal(
+    R.receiptProductMatch("Масло сливочное 82,5% 180 г", products),
+    "butter",
+  );
+  assert.equal(R.receiptProductMatch("Рис и сыр", products), "");
+  assert.equal(R.receiptProductMatch("Рис и масло сливочное", products), "");
+});

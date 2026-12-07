@@ -77,15 +77,14 @@
   }
 
   function matchProduct(name) {
-    const normalized = R.normalize(name)
+    const expanded = R.normalize(name)
       .split(" ")
       .map((word) => abbreviations[word] || word)
       .join(" ");
-    if (!normalized) return "";
-    const matches = Object.entries(products).filter(([, product]) =>
-      (" " + normalized + " ").includes(" " + R.normalize(product.name) + " "),
+    return (
+      R.receiptProductMatch(name, products) ||
+      R.receiptProductMatch(expanded, products)
     );
-    return matches.length === 1 ? matches[0][0] : "";
   }
 
   const reviewFilter = element("input", null, { type: "checkbox" });

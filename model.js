@@ -383,6 +383,51 @@
       );
   }
 
+  const receiptAliases = {
+    гречка: ["крупа гречневая", "гречневая крупа"],
+    пшено: ["крупа пшенная", "пшенная крупа"],
+    манка: ["манная крупа"],
+    "сливочное масло": ["масло сливочное"],
+    "плавленый сыр": ["сыр плавленый"],
+    макароны: ["макаронные изделия"],
+  };
+
+  function receiptProductMatch(source, products) {
+    const phrase = " " + normalize(receiptProductName(source)) + " ";
+    const matches = Object.entries(products).filter(([, product]) => {
+      const name = normalize(product.name);
+      return (
+        name &&
+        [name, ...(receiptAliases[name] || [])].some((alias) =>
+          phrase.includes(" " + alias + " "),
+        )
+      );
+    });
+    // Prefer a specific name over a broad one only when an explicit alias matched.
+    const specific = matches.filter(([, product]) =>
+      (receiptAliases[normalize(product.name)] || []).some((alias) =>
+        phrase.includes(" " + alias + " "),
+      ),
+    );
+    if (specific.length === 1 && matches.length > 1) {
+      const [[id, product]] = specific;
+      const aliases = receiptAliases[normalize(product.name)];
+      if (
+        matches.every(
+          ([other, candidate]) =>
+            other === id ||
+            aliases.some((alias) =>
+              (" " + alias + " ").includes(
+                " " + normalize(candidate.name) + " ",
+              ),
+            ),
+        )
+      )
+        return id;
+    }
+    return matches.length === 1 ? matches[0][0] : "";
+  }
+
   function receiptPackQuantity(name, unit, packages, receiptUnit = "") {
     if (
       !Number.isInteger(packages) ||
@@ -894,6 +939,7 @@
     normalize,
     parseReceipt,
     receiptProductName,
+    receiptProductMatch,
     receiptIdentityKey,
     scoreReceiptReading,
     receiptPackQuantity,
