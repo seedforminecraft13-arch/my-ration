@@ -562,7 +562,7 @@
     };
     c.append(sel);
   });
-  document.querySelectorAll("#menu .day").forEach((el, i) => {
+  document.querySelectorAll("#legacy-archive .day").forEach((el, i) => {
     let sel = document.createElement("select");
     let o = document.createElement("option");
     o.value = "";

@@ -34,7 +34,7 @@
       month: "long",
       weekday: "short",
     });
-  const presets = [...document.querySelectorAll("#menu .day")].map((row) =>
+  const presets = [...document.querySelectorAll("#legacy-archive .day")].map((row) =>
     names.find((name) => row.textContent.includes(name)),
   );
   const breakfast = ["Овсяная каша", "Пшённая каша", "Манная каша"];
@@ -2311,6 +2311,10 @@
   );
   installShopping();
   setupBackup();
+  $("personal").append(section("Данные", element("a", "Архив версии 7.1", {
+    href: "#legacy-archive",
+    className: "control-link",
+  })));
 
   const paintNav = () => {
     for (const link of document.querySelectorAll(".bottom a")) {
