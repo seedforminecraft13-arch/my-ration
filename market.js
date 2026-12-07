@@ -39,14 +39,14 @@
   const dayAge = (day, today) =>
     (Date.parse(today) - Date.parse(day)) / 86400000;
 
-  function distance(lat, lon) {
+  function distance(lat, lon, center = station) {
     const rad = Math.PI / 180;
     const a =
-      Math.sin(((lat - station.lat) * rad) / 2) ** 2 +
+      Math.sin(((lat - center.lat) * rad) / 2) ** 2 +
       Math.cos(lat * rad) *
-        Math.cos(station.lat * rad) *
-        Math.sin(((lon - station.lon) * rad) / 2) ** 2;
-    return 6371 * 2 * Math.asin(Math.sqrt(a));
+        Math.cos(center.lat * rad) *
+        Math.sin(((lon - center.lon) * rad) / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
   }
 
   function deliveryVerified(row, state, today) {
@@ -72,11 +72,8 @@
     if (state.autonomous && ["retail", "pickup"].includes(row.channel)) {
       if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
       const center = state.physicalStores?.center || station;
-      const locator = root.RationStoreLocator;
-      return locator
-        ? locator.distance(center, row) <=
-            (state.physicalStores?.radius || 2000)
-        : distance(row.lat, row.lon) <= state.radius;
+      return distance(row.lat, row.lon, center) * 1000 <=
+        (state.physicalStores?.radius || 2000);
     }
     const locality = state.locality || "";
     const localChannel = ["retail", "delivery", "pickup"].includes(row.channel);
@@ -164,6 +161,17 @@
             (!row.loyalty || state.loyalty?.[row.shop])))
       );
     });
+  }
+
+  function confirmedOffers(prices, state, today) {
+    return eligibleOffers(prices, state, today).filter((row) =>
+      row.origin === "catalog" &&
+      row.available === true &&
+      (
+        (row.channel === "delivery" && deliveryVerified(row, state, today)) ||
+        (["retail", "pickup"].includes(row.channel) && Boolean(row.storeId && row.address))
+      ),
+    );
   }
 
   function lineOffer(item, row, state) {
@@ -640,6 +648,7 @@
     deliveryVerified,
     receiptOffers,
     eligibleOffers,
+    confirmedOffers,
     quote,
     optimize,
     purchaseCoverage,

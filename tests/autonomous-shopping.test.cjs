@@ -258,3 +258,26 @@ test("brand preference breaks a tie but never overrides lower cost", () => {
     "А",
   );
 });
+
+test("physical price radius follows the selected center in the pure engine", () => {
+  const localContext = {
+    ...state,
+    physicalStores: { center: { lat: 55.8, lon: 37.6 }, radius: 500 },
+  };
+  const offer = { channel: "retail", region: localContext.region, lat: 55.8, lon: 37.6 };
+  assert.equal(M.scoped(offer, localContext), true);
+  assert.equal(M.scoped({ ...offer, lat: 55.81 }, localContext), false);
+});
+
+test("confirmed prices exclude unverified delivery and city catalogs", () => {
+  const context = { ...state, autonomous: false, locality: "", storeKeys: [] };
+  const row = {
+    shop: "Магнит", region: context.region, origin: "catalog",
+    date: "2026-12-06", conditions: "Без условий", available: true,
+  };
+  assert.deepEqual(M.confirmedOffers([
+    { ...row, channel: "city" },
+    { ...row, channel: "delivery", deliveryZone: "west" },
+    { ...row, channel: "retail", storeId: "test", address: "Тестовая точка" },
+  ], context, "2026-12-07").map(({ channel }) => channel), ["retail"]);
+});

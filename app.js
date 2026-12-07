@@ -1346,12 +1346,7 @@
     const actual = M.eligibleOffers(all, state, today);
     const stale = M.eligibleOffers(all, state, today, true);
     const { stores } = M.optimize(basket, actual, state);
-    const confirmed = actual.filter(
-      (row) =>
-        row.channel !== "city" &&
-        row.origin === "catalog" &&
-        row.available === true,
-    );
+    const confirmed = M.confirmedOffers(all, state, today);
     const result = M.optimize(basket, confirmed, state);
     const recommendation = result.recommendation;
     const linesByProduct = new Map();
