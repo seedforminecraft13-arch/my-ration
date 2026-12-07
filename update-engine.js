@@ -33,14 +33,21 @@
   const heading = element("strong", "Доступна новая версия");
   const description = element("p");
   const action = button("Обновить", activate);
-  const later = button("Позже", () => {
+  function deferUpdate() {
     deferred = candidate?.build;
     toast.hidden = true;
     status.textContent = "Обновление отложено. Его можно открыть здесь.";
+  }
+  const later = button("Позже", deferUpdate);
+  const dismiss = button("×", () => {
+    if (buttons.hidden) toast.hidden = true;
+    else deferUpdate();
   });
+  dismiss.className = "savor-update-close";
+  dismiss.setAttribute("aria-label", "Закрыть уведомление об обновлении");
   const buttons = element("div", null, { className: "segments" });
   buttons.append(action, later);
-  toast.append(heading, description, buttons);
+  toast.append(heading, dismiss, description, buttons);
   document.body.append(toast);
   const dirty = new WeakSet();
   for (const type of ["input", "change"])
@@ -227,7 +234,7 @@
       return;
     }
     activating = true;
-    action.disabled = later.disabled = true;
+    action.disabled = later.disabled = dismiss.disabled = true;
     initiatingController = service.controller;
     description.textContent = "Установка подготовленной версии…";
     const version = await workerVersion(candidateWorker);
@@ -249,7 +256,7 @@
     activating = false;
     initiatingController = null;
     pending(null);
-    action.disabled = later.disabled = false;
+    action.disabled = later.disabled = dismiss.disabled = false;
     description.textContent =
       "Не удалось обновить приложение. Проверьте обновления и повторите попытку.";
     status.textContent = description.textContent;
