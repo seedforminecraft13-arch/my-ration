@@ -156,10 +156,16 @@
 
   async function check(manual = false) {
     if (!registration || activating) return;
+    if (!navigator.onLine) {
+      status.textContent =
+        "Не удалось проверить обновления. Текущая версия доступна.";
+      if (manual) await showWaiting(true);
+      return;
+    }
     if (checking) {
       if (manual) {
         await checking;
-        await showWaiting(true);
+        return check(true);
       }
       return;
     }
