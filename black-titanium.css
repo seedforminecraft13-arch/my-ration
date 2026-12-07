@@ -577,6 +577,7 @@ select.savor-native-select {
 }
 #recipesFilter {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 #recipesFilter .recipe-gallery {
   display: grid;
@@ -585,11 +586,6 @@ select.savor-native-select {
   padding: 0;
   border: 0;
   background: transparent;
-}
-.recipe-gallery h2 {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 1.15rem;
 }
 .recipe-gallery [data-recipe] {
   display: grid;

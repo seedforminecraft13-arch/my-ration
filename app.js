@@ -111,6 +111,7 @@
     button,
     money,
     displayPlan,
+    selectedPlanDate: () => selectedPlanDay || R.date(),
     recipeEquipment: needDevices,
     datePlan,
     recipeLink,
@@ -810,7 +811,7 @@
         catalogCards.set(card.dataset.recipe, card);
     }
     const featured = element("section", null, { className: "recipe-gallery" });
-    featured.append(element("h2", "Рецепты"));
+    featured.setAttribute("aria-label", "Каталог рецептов");
     filters.append(search, categoryRail, panel, count, featured);
     for (const input of [timing, availability, calorie])
       input.onchange = update;

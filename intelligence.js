@@ -386,7 +386,9 @@
     });
     const data = R.read("ration5-extra", {});
     const meals = RationPlanner.build({
-      start: $("planDate").value || R.date(),
+      start: special
+        ? RationUI.selectedPlanDate()
+        : $("planDate").value || R.date(),
       days: special ? 1 : 7,
       mode: modes.value,
       serial: state.planSerial,
@@ -431,7 +433,9 @@
     }),
     planMessage,
   );
-  $("menu8").prepend(planButtons);
+  const planning = element("details", null, { className: "planning-options" });
+  planning.append(element("summary", "Подбор меню"), planButtons);
+  $("menu8").append(planning);
 
   const editor = element("details");
   editor.append(element("summary", "Добавить свой рецепт"));
