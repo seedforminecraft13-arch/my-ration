@@ -253,7 +253,8 @@
       quantity: Number(quantity.value),
       total: Number(total.value),
       measure: measure.value.trim(),
-      listedUnitPrice: price.value === "" ? null : Number(price.value),
+      listedUnitPrice:
+        independentPrice && price.value !== "" ? Number(price.value) : null,
       expenseOnly: product.value === "expense",
       productId: products[product.value] ? product.value : null,
       originalName,
@@ -721,30 +722,38 @@
         )
       )
         return;
-      const signatureInput = [
-        R.normalize(shopName),
-        day.value,
-        items
-          .map((item) =>
-            [
-              R.normalize(item.name),
-              item.quantity,
-              Math.round(item.total * 100),
-            ].join(":"),
-          )
-          .sort(),
-      ];
-      const signatureText = JSON.stringify(signatureInput);
-      const signature =
-        (await digest(new TextEncoder().encode(signatureText))) ||
-        signatureText;
+      const signatureInput = (original) =>
+        JSON.stringify([
+          R.normalize(shopName),
+          day.value,
+          items
+            .map((item) =>
+              [
+                R.normalize((original && item.originalName) || item.name),
+                item.quantity,
+                Math.round(item.total * 100),
+              ].join(":"),
+            )
+            .sort(),
+        ]);
+      const signatureText = signatureInput(false);
+      const originalText = signatureInput(true);
+      const hashSignature = async (value) =>
+        (await digest(new TextEncoder().encode(value))) || value;
+      const signature = await hashSignature(signatureText);
+      const originalSignature =
+        originalText !== signatureText
+          ? await hashSignature(originalText)
+          : signature;
+      const signatures = new Set([signature, originalSignature]);
       const fiscalId = R.normalize(fiscal.value);
       const state = R.features();
       const duplicate = state.receipts.some(
         (record) =>
           (photoHash && record.photo === photoHash) ||
           (fiscalId && record.fiscal === fiscalId) ||
-          (record.signature === signature &&
+          ((signatures.has(record.signature) ||
+            signatures.has(record.originalSignature)) &&
             !(fiscalId && record.fiscal && record.fiscal !== fiscalId)),
       );
       if (duplicate)
@@ -821,6 +830,7 @@
         total,
         photo: photoHash,
         signature,
+        ...(originalSignature !== signature ? { originalSignature } : {}),
         fiscal: fiscalId,
         region: receiptRegion.value.trim(),
         createdAt: new Date().toISOString(),
