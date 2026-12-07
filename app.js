@@ -525,11 +525,21 @@
     const plan = datePlan(today, state);
     const target = $("todayplan");
     target.replaceChildren();
+    const now = new Date();
+    const clock = now.toTimeString().slice(0, 5);
+    const upcoming = RationPlanner.slots
+      .map(([slot]) => [slot, state.preferences.times?.[slot]])
+      .filter(
+        ([slot, time]) =>
+          plan[slot] && /^\d{2}:\d{2}$/.test(time || "") && time >= clock,
+      )
+      .sort((a, b) => a[1].localeCompare(b[1]))[0]?.[0];
     for (const [slot, label] of RationPlanner.slots) {
       if (!plan[slot]) continue;
       const name = plan[slot];
       const row = recipeLink(name);
       row.className = "today-meal";
+      if (slot === upcoming) row.classList.add("today-next-meal");
       const photo = element("span", null, {
         className: "dish-photo meal-thumbnail",
       });
@@ -539,7 +549,12 @@
       const minutes = RationLibrary.records[name]?.minutes;
       const details = element("span", null, { className: "today-meal-copy" });
       details.append(
-        element("small", [label, time].filter(Boolean).join(" · ")),
+        element(
+          "small",
+          [slot === upcoming && "Далее", label, time]
+            .filter(Boolean)
+            .join(" · "),
+        ),
         element("strong", name),
       );
       if (minutes) details.append(element("small", minutes + " мин"));
@@ -1326,6 +1341,9 @@
       entry.append(element("h3", group), rows);
       list.append(entry);
     }
+    $("homeMarketStatus").textContent = basket.length
+      ? "Закупки · " + basket.length + " поз. в списке"
+      : "Закупки · список пуст";
     if (!basket.length)
       list.append(
         element("li", "По выбранному меню докупать ничего не нужно."),
@@ -1422,15 +1440,20 @@
     const confirmed = M.confirmedOffers(all, state, today);
     const result = M.optimize(basket, confirmed, state);
     const recommendation = result.recommendation;
+    if (recommendation)
+      $("homeMarketStatus").textContent =
+        "План закупки · " + money(recommendation.total);
+
     const linesByProduct = new Map();
     for (const row of recommendation?.rows || []) {
       if (!linesByProduct.has(row.id)) linesByProduct.set(row.id, []);
       const orderKey = M.pointKey(row.price);
       const done =
         state.marketBought?.[[today, orderKey, row.id, row.packs].join("|")];
-      const unit = products[row.price.productId]?.unit;
+      const unit = row.price.unit || products[row.price.productId]?.unit;
+      const quantity = row.price.size ?? row.price.packQuantity;
       const format = unit
-        ? " × " + row.price.packQuantity.toLocaleString("ru-RU") + " " + unit
+        ? " × " + quantity.toLocaleString("ru-RU") + " " + unit
         : " уп.";
       linesByProduct
         .get(row.id)
@@ -2116,19 +2139,29 @@
     };
     day.onchange = showCron;
     time.onchange = showCron;
-    const schedule = section(
-      "Расписание обновления",
+    const schedule = element("details", null, { className: "market-schedule" });
+    schedule.append(
+      element("summary", "Расписание обновления"),
       element(
         "p",
-        "GitHub Actions: воскресенье, 09:00 МСК. Чтобы изменить расписание, выберите день и время и внесите полученный cron в workflow ветки по умолчанию.",
+        "Запланировано на воскресенье, 09:00 МСК. В опубликованной версии расписание пока не действует.",
+      ),
+    );
+    const scheduleHelp = element("details");
+    scheduleHelp.append(
+      element("summary", "Настройки автоматизации"),
+      element(
+        "p",
+        "Изменение графика требует прав на изменение workflow. Эти поля показывают соответствующее выражение.",
       ),
       day,
       time,
       cron,
-      element("a", "Открыть файл расписания на GitHub", {
-        href: github + "/blob/HEAD/.github/workflows/prices.yml",
+      element("a", "Файл расписания", {
+        href: github + "/blob/black-titanium-8/.github/workflows/prices.yml",
       }),
     );
+    schedule.append(scheduleHelp);
     settings.append(
       element("summary", "Район, доставка и бюджет"),
       form,
@@ -2257,6 +2290,13 @@
   todayCard.id = "todayCard";
   todayCard.querySelector("h2").textContent = "Рацион дня";
   home.querySelector(".titanium-budget").after(todayCard);
+  todayCard.after(
+    element("a", "Закупки", {
+      id: "homeMarketStatus",
+      href: "#shopping",
+      className: "control-link",
+    }),
+  );
   todayCard.append(element("p", null, { id: "homeReady" }));
   home
     .querySelector(".tiles")

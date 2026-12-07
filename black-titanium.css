@@ -636,3 +636,26 @@ select.savor-native-select {
     transition: none;
   }
 }
+.today-next-meal {
+  border-inline-start: 2px solid var(--titanium);
+  padding-inline-start: 9px;
+}
+#homeMarketStatus {
+  max-width: 100%;
+}
+#receiptReview:not([hidden]),
+.selected-day-grid > .plan-day:not([hidden]) {
+  animation: savor-content-enter var(--motion-page) var(--motion-ease);
+}
+@keyframes savor-content-enter {
+  from {
+    opacity: 0.6;
+    transform: translateY(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #receiptReview:not([hidden]),
+  .selected-day-grid > .plan-day:not([hidden]) {
+    animation: none;
+  }
+}
