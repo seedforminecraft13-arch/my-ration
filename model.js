@@ -472,6 +472,7 @@
         items.push({
           name: inline?.[1] ?? itemName,
           quantity: num(quantity),
+          listedUnitPrice: num(unitPrice),
           ...(measure
             ? {
                 measure: measure[2]

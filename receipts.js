@@ -159,6 +159,45 @@
       max: 1000000,
       step: "any",
     });
+    const lineCheck = element("small", null, {
+      className: "muted",
+      role: "status",
+    });
+    let independentPrice = item.listedUnitPrice != null;
+    const checkLine = () => {
+      if (!independentPrice) {
+        lineCheck.textContent =
+          item.total != null
+            ? "Цена за единицу рассчитана из суммы строки."
+            : "";
+        return;
+      }
+      const values = [
+        price.valueAsNumber,
+        quantity.valueAsNumber,
+        total.valueAsNumber,
+      ];
+      if (!values.every(Number.isFinite)) {
+        lineCheck.textContent =
+          "Для сверки заполните цену, количество и сумму.";
+        return;
+      }
+      const difference =
+        Math.round(values[0] * values[1] * 100) - Math.round(values[2] * 100);
+      lineCheck.textContent =
+        Math.abs(difference) <= 1
+          ? "Цена, количество и сумма строки сходятся."
+          : "Разница " +
+            money(Math.abs(difference) / 100) +
+            " · проверьте скидку или распознавание.";
+    };
+    price.addEventListener("input", () => {
+      independentPrice = price.value !== "";
+      checkLine();
+    });
+    quantity.addEventListener("input", checkLine);
+    total.addEventListener("input", checkLine);
+    checkLine();
     const amountLabel = label("Прибавить к остатку", stockAmount);
     const remove = button("Убрать позицию", () => row.remove());
     const remember = element("input", null, { type: "checkbox" });
@@ -195,6 +234,7 @@
       label("Единица из чека", measure),
       label("Цена за единицу, ₽", price),
       label("Сумма строки, ₽", total),
+      lineCheck,
       label("Сопоставить с запасами", product),
       amountLabel,
       remove,

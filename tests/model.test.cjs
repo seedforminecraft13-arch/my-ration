@@ -49,8 +49,8 @@ test("parses Russian check lines, quantities, totals, merchant, date, and fiscal
   assert.equal(parsed.day, "2026-12-06");
   assert.equal(parsed.fiscal, "12345:56789:98765");
   assert.deepEqual(parsed.items, [
-    { name: "Молоко", quantity: 2, total: 91.8 },
-    { name: "Гречка", quantity: 1, total: 51 },
+    { name: "Молоко", quantity: 2, total: 91.8, listedUnitPrice: 45.9 },
+    { name: "Гречка", quantity: 1, total: 51, listedUnitPrice: 51 },
     { name: "Сыр", quantity: 1, total: 69.99 },
   ]);
 });
