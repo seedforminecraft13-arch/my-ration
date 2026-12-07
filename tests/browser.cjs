@@ -511,6 +511,16 @@ async function testBrowser(name, url) {
     await page
       .getByRole("button", { name: "Сохранить партии", exact: true })
       .click();
+    const urgency = page.getByRole("group", { name: "Сроки хранения" });
+    await urgency.getByRole("button", { name: "Просрочено" }).click();
+    assert.equal(
+      await page
+        .locator(".stock-lot")
+        .getByText(/Тестовый кефир/)
+        .count(),
+      0,
+    );
+    await urgency.getByRole("button", { name: "Все", exact: true }).click();
     await page.getByText(/Тестовый кефир · 2 шт/).click();
     for (const action of ["Открыл", "Заморозил", "Разморозил"]) {
       await page.getByRole("button", { name: action, exact: true }).click();
