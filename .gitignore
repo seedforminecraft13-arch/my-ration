@@ -1,0 +1,16 @@
+node_modules/
+test-results/
+.env
+.env.*
+*.savor
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+*.pem
+*.key
+*backup*.json
+local-agent-data/
+browser-profile/
+playwright-report/

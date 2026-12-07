@@ -1,0 +1,12 @@
+{
+  "name": "my-ration",
+  "version": "9.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "node tests/browser.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

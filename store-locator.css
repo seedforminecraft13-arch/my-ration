@@ -1,0 +1,152 @@
+#stores .locator-panel {
+  background: #101113;
+  color: #f0f2f5;
+  border: 1px solid #41464c;
+  box-shadow: inset 0 1px #5559;
+  color-scheme: dark;
+}
+#stores .locator-panel a {
+  color: #cfdeec;
+}
+#stores .locator-panel .muted,
+#stores .locator-panel small {
+  color: #b6bec7;
+}
+.locator-panel .locator-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: end;
+  margin-block: 0.75rem;
+}
+.locator-controls label {
+  flex: 1 1 9rem;
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.locator-controls :is(input, select) {
+  width: 100%;
+}
+#stores .locator-panel :is(button, input, select) {
+  color: #eef1f5;
+  background: #202327;
+  border: 1px solid #67707a;
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  min-height: 44px;
+}
+#stores .locator-panel button[aria-pressed="true"] {
+  border-color: #bce3ff;
+}
+.locator-candidates {
+  display: grid;
+  text-align: left;
+}
+.locator-map {
+  height: clamp(265px, 44vh, 500px);
+  margin-top: 1rem;
+  background: #171b20;
+  border: 1px solid #67707a;
+  border-radius: 14px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.locator-map .leaflet-tile {
+  filter: grayscale(0.85) invert(0.9) hue-rotate(180deg) contrast(1.05);
+}
+.locator-map .leaflet-control-zoom a {
+  background: #16191e;
+  color: #e8eef5 !important;
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+}
+.locator-map .leaflet-control-attribution {
+  background: #101113;
+  color: #e8eef5;
+}
+.locator-address label {
+  flex-basis: 12rem;
+}
+.locator-panel .locator-list {
+  display: grid;
+  gap: 0.75rem;
+}
+.locator-card {
+  min-width: 0;
+  display: grid;
+  align-items: start;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px solid #434a53;
+  background: linear-gradient(150deg, #24282d, #131417 68%);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.locator-card[data-active="true"] {
+  border-color: #a9defa;
+  box-shadow: 0 0 15px #8adaff27;
+}
+.locator-card .retail-mark {
+  width: 3.25rem;
+  height: 3.25rem;
+  min-height: 0;
+  padding: 3px;
+}
+.locator-card .retail-mark img.retail-emblem { width: 100%; }
+.locator-card h3,
+.locator-card p {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+.locator-card .locator-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.locator-actions > a {
+  padding: 0.65rem 0.45rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .locator-card {
+    transition: none;
+  }
+}
+
+.locator-panel .locator-privacy {
+  margin-block: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  background: transparent;
+  border-color: #434a53;
+}
+.locator-panel > .locator-actions {
+  margin-top: 0.5rem;
+}
+.locator-panel :is(h2, details) {
+  scroll-margin-block-start: 1.1rem;
+}
+
+.locator-brand-marker .retail-mark { width: 27px; height: 27px; min-height: 0; padding: 2px; margin: 0; border-radius: 6px; opacity: .76; }
+.locator-brand-marker.recommended-marker .retail-mark {
+  opacity: 1;
+  box-shadow: 0 0 14px #c7e9ffad;
+  border-color: #edf9ff;
+}
+.market-map-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 41rem);
+  max-height: 60vh;
+  background: #101113;
+  color: #eef1f5;
+  border: 1px solid #6d7988;
+  border-radius: 1rem 1rem 0 0;
+  padding: 1rem;
+}
+.market-map-sheet::backdrop { background: #0008; }

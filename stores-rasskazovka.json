@@ -1,0 +1,640 @@
+{
+  "date": "2026-12-05T16:36:15Z",
+  "center": {
+    "label": "Рассказовка, Москва",
+    "lat": 55.6326,
+    "lon": 37.3341
+  },
+  "radius": 5000,
+  "source": "https://download.bbbike.org/osm/bbbike/Moscow/Moscow.osm.pbf",
+  "copyright": "© OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "points": [
+    {
+      "id": "osm:node/10559961209",
+      "chain": "Перекрёсток",
+      "lat": 55.6345988,
+      "lon": 37.3347836,
+      "address": "улица Корнея Чуковского, 2",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/618989559"
+    },
+    {
+      "id": "osm:node/13448731101",
+      "chain": "Перекрёсток",
+      "lat": 55.6351389,
+      "lon": 37.3320841,
+      "address": "улица Анны Ахматовой, 9",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/4807212158",
+      "chain": "Пятёрочка",
+      "lat": 55.63675,
+      "lon": 37.3328518,
+      "address": "улица Анны Ахматовой, 10",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/375198498"
+    },
+    {
+      "id": "osm:node/8849790317",
+      "chain": "Пятёрочка",
+      "lat": 55.6294381,
+      "lon": 37.3408191,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/3668921358",
+      "chain": "Дикси",
+      "lat": 55.6383791,
+      "lon": 37.3253419,
+      "address": "улица Бориса Пастернака, 17",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/340863958"
+    },
+    {
+      "id": "osm:node/528720500",
+      "chain": "Перекрёсток",
+      "lat": 55.6393697,
+      "lon": 37.3413661,
+      "address": "",
+      "hours": "Mo-Su 08:00-24:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/11187197037",
+      "chain": "Пятёрочка",
+      "lat": 55.6389978,
+      "lon": 37.3244925,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/2527963980",
+      "chain": "Перекрёсток",
+      "lat": 55.6362288,
+      "lon": 37.3483557,
+      "address": "Боровское шоссе, 46",
+      "hours": "Mo-Su 08:00-23:59",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41277560"
+    },
+    {
+      "id": "osm:node/9319402117",
+      "chain": "Пятёрочка",
+      "lat": 55.6414717,
+      "lon": 37.3340945,
+      "address": "Лукинская улица, 15",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/39648157"
+    },
+    {
+      "id": "osm:node/457815823",
+      "chain": "Пятёрочка",
+      "lat": 55.6403363,
+      "lon": 37.3505608,
+      "address": "улица Шолохова, 18",
+      "hours": "08:00-24:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/457815770",
+      "chain": "Пятёрочка",
+      "lat": 55.6398414,
+      "lon": 37.3542822,
+      "address": "Боровское шоссе, 36",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41278612"
+    },
+    {
+      "id": "osm:way/41278803",
+      "chain": "Пятёрочка",
+      "lat": 55.63695765,
+      "lon": 37.3568355,
+      "address": "улица Шолохова, 8",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/528720607",
+      "chain": "Пятёрочка",
+      "lat": 55.6438643,
+      "lon": 37.3484592,
+      "address": "улица Скульптора Мухиной, 4",
+      "hours": "Mo-Su 09:00-21:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41276342"
+    },
+    {
+      "id": "osm:node/521859710",
+      "chain": "Пятёрочка",
+      "lat": 55.6385546,
+      "lon": 37.3580659,
+      "address": "Боровское шоссе, 43 к1",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41278593"
+    },
+    {
+      "id": "osm:node/457815769",
+      "chain": "Пятёрочка",
+      "lat": 55.6408932,
+      "lon": 37.3560899,
+      "address": "Боровское шоссе, 30",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41278654"
+    },
+    {
+      "id": "osm:node/528720617",
+      "chain": "Дикси",
+      "lat": 55.644734,
+      "lon": 37.3501465,
+      "address": "улица Скульптора Мухиной, 2А",
+      "hours": "24/7",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/42350244"
+    },
+    {
+      "id": "osm:node/12989194268",
+      "chain": "Дикси",
+      "lat": 55.6427839,
+      "lon": 37.3571956,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/12989194266",
+      "chain": "Магнит",
+      "lat": 55.642388,
+      "lon": 37.3579426,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/928191225",
+      "chain": "Перекрёсток",
+      "lat": 55.6412581,
+      "lon": 37.3595846,
+      "address": "Боровское шоссе, 35",
+      "hours": "24/7",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/41278659"
+    },
+    {
+      "id": "osm:node/4502988954",
+      "chain": "Магнит",
+      "lat": 55.6498318,
+      "lon": 37.342764,
+      "address": "Лукинская улица, 10",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/174292724"
+    },
+    {
+      "id": "osm:node/14409778513",
+      "chain": "Пятёрочка",
+      "lat": 55.6441598,
+      "lon": 37.3665109,
+      "address": "Боровское шоссе, 27 к1",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/47273877"
+    },
+    {
+      "id": "osm:node/4714099428",
+      "chain": "Пятёрочка",
+      "lat": 55.6555701,
+      "lon": 37.3520645,
+      "address": "9-я Чоботовская аллея, 1 с1",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/136815453"
+    },
+    {
+      "id": "osm:node/7511673405",
+      "chain": "Пятёрочка",
+      "lat": 55.6067365,
+      "lon": 37.3515563,
+      "address": "1-й микрорайон, 5Ж",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/625533732"
+    },
+    {
+      "id": "osm:node/11397520183",
+      "chain": "Дикси",
+      "lat": 55.6340999,
+      "lon": 37.3844265,
+      "address": "Родниковая улица, 20",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/129537770"
+    },
+    {
+      "id": "osm:node/13022506054",
+      "chain": "Магнит",
+      "lat": 55.6444217,
+      "lon": 37.3823534,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/13022506053",
+      "chain": "Магнит",
+      "lat": 55.6445889,
+      "lon": 37.3835859,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/9249408634",
+      "chain": "Перекрёсток",
+      "lat": 55.6048035,
+      "lon": 37.35703,
+      "address": "улица Никитина, 2",
+      "hours": "Mo-Su 09:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/303993184"
+    },
+    {
+      "id": "osm:node/783815080",
+      "chain": "Пятёрочка",
+      "lat": 55.6025772,
+      "lon": 37.3489678,
+      "address": "1-й микрорайон, 27А",
+      "hours": "Mo-Su 09:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/63084853"
+    },
+    {
+      "id": "osm:node/4454087089",
+      "chain": "Пятёрочка",
+      "lat": 55.6030159,
+      "lon": 37.3561401,
+      "address": "1-й микрорайон, 23",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/3957040706",
+      "chain": "Дикси",
+      "lat": 55.6606249,
+      "lon": 37.365127,
+      "address": "6-я улица Лазенки, 2 с14",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/150899372"
+    },
+    {
+      "id": "osm:node/11775137252",
+      "chain": "Пятёрочка",
+      "lat": 55.642217,
+      "lon": 37.3902002,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/11482452465",
+      "chain": "Дикси",
+      "lat": 55.615138,
+      "lon": 37.383931,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/9433851044",
+      "chain": "Магнит",
+      "lat": 55.6457287,
+      "lon": 37.3890817,
+      "address": "Производственная улица, 8 к2",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/768722665"
+    },
+    {
+      "id": "osm:node/9433646992",
+      "chain": "Пятёрочка",
+      "lat": 55.6430677,
+      "lon": 37.3911846,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/13022506051",
+      "chain": "Пятёрочка",
+      "lat": 55.6449696,
+      "lon": 37.3909016,
+      "address": "",
+      "hours": "",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/9277783324",
+      "chain": "Дикси",
+      "lat": 55.5999541,
+      "lon": 37.3547145,
+      "address": "1-й микрорайон, 32А",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/63083250"
+    },
+    {
+      "id": "osm:node/5699433521",
+      "chain": "Магнит",
+      "lat": 55.6503514,
+      "lon": 37.3881911,
+      "address": "",
+      "hours": "24/7",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/2085030882",
+      "chain": "Дикси",
+      "lat": 55.650606,
+      "lon": 37.3881133,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/5315555017",
+      "chain": "Пятёрочка",
+      "lat": 55.5973209,
+      "lon": 37.3474394,
+      "address": "3-й микрорайон, 21",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/403117256"
+    },
+    {
+      "id": "osm:node/783815321",
+      "chain": "Пятёрочка",
+      "lat": 55.598092,
+      "lon": 37.354248,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/7487644807",
+      "chain": "Магнит",
+      "lat": 55.5968803,
+      "lon": 37.3476094,
+      "address": "3-й микрорайон, 21",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/403117256"
+    },
+    {
+      "id": "osm:node/1776284370",
+      "chain": "Дикси",
+      "lat": 55.5964521,
+      "lon": 37.3440277,
+      "address": "3-й микрорайон, 1Б",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/167429758"
+    },
+    {
+      "id": "osm:node/3414713494",
+      "chain": "Дикси",
+      "lat": 55.654465,
+      "lon": 37.3865312,
+      "address": "",
+      "hours": "24/7",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/681715512",
+      "chain": "Пятёрочка",
+      "lat": 55.645064,
+      "lon": 37.398311,
+      "address": "улица Авиаторов, 14",
+      "hours": "09:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/1276737189"
+    },
+    {
+      "id": "osm:node/11382340170",
+      "chain": "Пятёрочка",
+      "lat": 55.6410584,
+      "lon": 37.4009448,
+      "address": "улица Авиаторов, 7 к2",
+      "hours": "08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/620287487"
+    },
+    {
+      "id": "osm:node/1271058096",
+      "chain": "Пятёрочка",
+      "lat": 55.6446571,
+      "lon": 37.3995653,
+      "address": "",
+      "hours": "07:30-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/12197372878",
+      "chain": "Магнит",
+      "lat": 55.652756,
+      "lon": 37.3934643,
+      "address": "улица Богданова, 19",
+      "hours": "",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/890968986"
+    },
+    {
+      "id": "osm:node/4162895775",
+      "chain": "Магнит",
+      "lat": 55.6557128,
+      "lon": 37.3924031,
+      "address": "",
+      "hours": "08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:node/676042600",
+      "chain": "Пятёрочка",
+      "lat": 55.6516601,
+      "lon": 37.3976096,
+      "address": "",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ]
+    },
+    {
+      "id": "osm:way/517463488",
+      "chain": "Пятёрочка",
+      "lat": 55.6555522,
+      "lon": 37.3993993,
+      "address": "улица Богданова, 32",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/1518724862"
+    },
+    {
+      "id": "osm:node/11767342320",
+      "chain": "Пятёрочка",
+      "lat": 55.6433813,
+      "lon": 37.4092347,
+      "address": "Волынская улица, 10 к2",
+      "hours": "08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/35094691"
+    },
+    {
+      "id": "osm:node/12215946058",
+      "chain": "Дикси",
+      "lat": 55.6490851,
+      "lon": 37.4060034,
+      "address": "Солнцевский проспект, 13",
+      "hours": "Mo-Su 08:00-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/35093873"
+    },
+    {
+      "id": "osm:node/666128505",
+      "chain": "Пятёрочка",
+      "lat": 55.6481871,
+      "lon": 37.4075355,
+      "address": "улица Щорса, 2",
+      "hours": "07:30-23:00",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/53147345"
+    },
+    {
+      "id": "osm:node/2140392387",
+      "chain": "Перекрёсток",
+      "lat": 55.5916429,
+      "lon": 37.3661099,
+      "address": "Солнечная улица, 3",
+      "hours": "24/7",
+      "modes": [
+        "retail"
+      ],
+      "addressOsmId": "way/204028854"
+    }
+  ]
+}
