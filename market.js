@@ -72,8 +72,10 @@
     if (state.autonomous && ["retail", "pickup"].includes(row.channel)) {
       if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
       const center = state.physicalStores?.center || station;
-      return distance(row.lat, row.lon, center) * 1000 <=
-        (state.physicalStores?.radius || 2000);
+      return (
+        distance(row.lat, row.lon, center) * 1000 <=
+        (state.physicalStores?.radius || 2000)
+      );
     }
     const locality = state.locality || "";
     const localChannel = ["retail", "delivery", "pickup"].includes(row.channel);
@@ -164,13 +166,13 @@
   }
 
   function confirmedOffers(prices, state, today) {
-    return eligibleOffers(prices, state, today).filter((row) =>
-      row.origin === "catalog" &&
-      row.available === true &&
-      (
-        (row.channel === "delivery" && deliveryVerified(row, state, today)) ||
-        (["retail", "pickup"].includes(row.channel) && Boolean(row.storeId && row.address))
-      ),
+    return eligibleOffers(prices, state, today).filter(
+      (row) =>
+        row.origin === "catalog" &&
+        row.available === true &&
+        ((row.channel === "delivery" && deliveryVerified(row, state, today)) ||
+          (["retail", "pickup"].includes(row.channel) &&
+            Boolean(row.storeId && row.address))),
     );
   }
 

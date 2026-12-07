@@ -543,3 +543,96 @@ select.savor-native-select {
   accent-color: #bfc3ca;
   color-scheme: dark;
 }
+
+:root:not([data-theme="light"]) {
+  --bg: #080809;
+  --panel: #151517;
+  --surface: #27282b;
+  --titanium: #a9adb4;
+  --text: #f2f2f4;
+}
+.recipe-category-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.recipe-category-rail button {
+  margin: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+.recipe-filter-panel {
+  margin-block: 8px;
+}
+.recipe-filter-panel > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.recipe-filter-panel > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+#recipesFilter {
+  display: grid;
+}
+#recipesFilter .recipe-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 14px 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.recipe-gallery h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.15rem;
+}
+.recipe-gallery [data-recipe] {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  color: var(--text);
+  text-decoration: none;
+  min-width: 0;
+}
+.recipe-gallery [hidden] {
+  display: none;
+}
+.recipe-gallery .dish-photo {
+  width: 100%;
+  aspect-ratio: 1.45;
+  height: auto;
+  margin: 0;
+  border-radius: 12px;
+}
+.recipe-gallery .recipe-photo-missing {
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+}
+.recipe-photo-missing .ui-icon {
+  opacity: 0.46;
+}
+.recipe-gallery small,
+.recipe-results {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.bottom .nav-marker {
+  height: 3px;
+  width: 24px;
+  left: calc(var(--marker-width, 0px) / 2 - 12px);
+  bottom: auto;
+  top: 0;
+  background: var(--titanium);
+  transition: transform var(--motion-page) var(--motion-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom .nav-marker {
+    transition: none;
+  }
+}

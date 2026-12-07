@@ -34,8 +34,8 @@
       month: "long",
       weekday: "short",
     });
-  const presets = [...document.querySelectorAll("#legacy-archive .day")].map((row) =>
-    names.find((name) => row.textContent.includes(name)),
+  const presets = [...document.querySelectorAll("#legacy-archive .day")].map(
+    (row) => names.find((name) => row.textContent.includes(name)),
   );
   const breakfast = ["Овсяная каша", "Пшённая каша", "Манная каша"];
   const equipment = [
@@ -127,25 +127,30 @@
     );
   }
 
-  function recipeLink(name) {
+  function recipeLink(name, preserveFilters = false) {
     const link = element("a", name, { href: "#recipes" });
     link.onclick = () => {
       const card = findRecipe(name);
-      document.querySelectorAll("#recipesFilter input").forEach((input) => {
-        if (input.type === "search") {
-          input.value = "";
-          input.dispatchEvent(new Event("input"));
-        }
-        if (input.checked) {
-          input.checked = false;
-          input.dispatchEvent(new Event("change"));
-        }
-      });
+      if (!preserveFilters)
+        document.querySelectorAll("#recipesFilter input").forEach((input) => {
+          if (input.type === "search") {
+            input.value = "";
+            input.dispatchEvent(new Event("input"));
+          }
+          if (input.checked) {
+            input.checked = false;
+            input.dispatchEvent(new Event("change"));
+          }
+        });
       for (let node = card; node; node = node.parentElement) {
         if (node.tagName === "DETAILS") node.open = true;
         if (node.hidden) node.hidden = false;
       }
-      requestAnimationFrame(() => card?.closest("details").scrollIntoView());
+      requestAnimationFrame(() => {
+        const target = card?.closest("details");
+        target?.scrollIntoView({ block: "start" });
+        target?.querySelector("summary")?.focus({ preventScroll: true });
+      });
     };
     return link;
   }
@@ -309,7 +314,9 @@
           className: "meal-actions",
         });
         if (name) {
-          actions.append(element("summary", "Действия · " + label));
+          const menu = element("summary", "Изменить");
+          menu.setAttribute("aria-label", "Изменить: " + label);
+          actions.append(menu);
           select.dataset.emptyLabel = "Заменить блюдо";
           select.dataset.actionLabel = "Заменить · " + label;
           actions.append(select);
@@ -763,10 +770,35 @@
       "",
       "Калорийность рецепта",
     );
-    filters.append(category, timing, availability, calorie);
-    for (const input of [category, timing, availability, calorie])
+    const panel = element("details", null, {
+      className: "recipe-filter-panel",
+    });
+    panel.append(element("summary", "Фильтры"), timing, availability, calorie);
+    const count = element("p", null, {
+      className: "recipe-results",
+      role: "status",
+    });
+    const categoryRail = element("div", null, {
+      className: "recipe-category-rail",
+    });
+    for (const option of category.options) {
+      const chip = button(option.label, () => {
+        category.value = option.value;
+        update();
+      });
+      chip.dataset.category = option.value;
+      categoryRail.append(chip);
+    }
+    const catalogCards = new Map();
+    for (const card of document.querySelectorAll(".cook")) {
+      if (!catalogCards.has(card.dataset.recipe))
+        catalogCards.set(card.dataset.recipe, card);
+    }
+    const featured = element("section", null, { className: "recipe-gallery" });
+    featured.append(element("h2", "Рецепты"));
+    filters.append(search, categoryRail, panel, count, featured);
+    for (const input of [timing, availability, calorie])
       input.onchange = update;
-    filters.append(search);
     search.oninput = update;
     function update() {
       const state = R.features();
@@ -795,20 +827,33 @@
           (onlyFavorites.checked && !state.favorites[name]) ||
           (onlyEquipment.checked && !canCook(name, state));
       }
-      for (const group of document.querySelectorAll(".library-group")) {
-        const active = !!(
-          search.value ||
-          category.value ||
-          timing.value ||
-          availability.value ||
-          calorie.value ||
-          onlyFavorites.checked ||
-          onlyEquipment.checked
+      for (const chip of categoryRail.children)
+        chip.setAttribute(
+          "aria-pressed",
+          String(chip.dataset.category === category.value),
         );
-        group.hidden =
-          active && !group.querySelector(".library-recipe:not([hidden])");
-        if (active && !group.hidden) group.open = true;
+      let shown = 0;
+      const stock = R.stockView();
+      for (const entry of featured.querySelectorAll("[data-recipe]")) {
+        const name = entry.dataset.recipe;
+        const card = catalogCards.get(name);
+        entry.hidden = !card || card.closest("details").hidden;
+        if (entry.hidden) continue;
+        shown++;
+        const ready = Object.entries(window.rationRecipes[name]).every(
+          ([id, q]) => stock(id, q * state.portions),
+        );
+        const minutes = RationLibrary.records[name]?.minutes;
+        const kcal = window.rationNutrition?.(name)?.[0];
+        entry.querySelector("small").textContent = [
+          minutes && minutes + " мин",
+          kcal && "≈ " + Math.round(kcal) + " ккал",
+          ready && "Есть продукты",
+        ]
+          .filter(Boolean)
+          .join(" · ");
       }
+      count.textContent = shown ? "Рецептов: " + shown : "Рецепты не найдены";
     }
     for (const [input, text] of [
       [onlyFavorites, "Избранное"],
@@ -816,9 +861,37 @@
     ]) {
       const label = element("label");
       label.append(input, document.createTextNode(text));
-      filters.append(label);
+      panel.append(label);
       input.onchange = update;
     }
+    for (const name of names) {
+      if (!catalogCards.has(name)) continue;
+      const item = recipeLink(name, true);
+      item.dataset.recipe = name;
+      const photo = element("span", null, { className: "dish-photo" });
+      photo.setAttribute("aria-hidden", "true");
+      if (RationLibrary.records[name]?.legacy != null) paintDish(photo, name);
+      else {
+        photo.classList.add("recipe-photo-missing");
+        const icon = element("img", null, {
+          src: "icons/cooking-pot.svg",
+          alt: "",
+          className: "ui-icon",
+        });
+        photo.append(icon);
+      }
+      item.replaceChildren(photo, element("strong", name), element("small"));
+      featured.append(item);
+    }
+    const originals = element("details", null, {
+      className: "recipe-originals",
+    });
+    originals.append(element("summary", "Полные рецепты и шаги"));
+    while (filters.nextElementSibling)
+      originals.append(filters.nextElementSibling);
+    filters.after(originals);
+    update();
+    addEventListener("ration-store", () => queueMicrotask(update));
     for (const card of document.querySelectorAll(".cook")) {
       const name = card.dataset.recipe;
       const photo = element("div", null, { className: "dish-photo" });
@@ -2306,10 +2379,15 @@
   );
   installShopping();
   setupBackup();
-  $("personal").append(section("Данные", element("a", "Архив версии 7.1", {
-    href: "#legacy-archive",
-    className: "control-link",
-  })));
+  $("personal").append(
+    section(
+      "Данные",
+      element("a", "Архив версии 7.1", {
+        href: "#legacy-archive",
+        className: "control-link",
+      }),
+    ),
+  );
 
   const paintNav = () => {
     for (const link of document.querySelectorAll(".bottom a")) {
