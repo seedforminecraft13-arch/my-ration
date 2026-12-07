@@ -1,4 +1,4 @@
-const CACHE = "my-ration-titanium-9.1.17";
+const CACHE = "my-ration-titanium-9.1.19";
 const ROOT = new URL("./", self.location);
 const SHELL = [
   "index.html",
@@ -13,6 +13,8 @@ const SHELL = [
   "custom-recipes.js",
   "legacy.js",
   "app.js",
+  "update-engine.js",
+  "version.json",
   "market.js",
   "store-locator.js",
   "store-locator-ui.js",
@@ -77,19 +79,31 @@ const OCR = [
 const local = (path) => new URL(path, ROOT).href;
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) =>
-        cache.addAll(
-          [...SHELL, ...OCR].map(
-            (path) => new Request(local(path), { cache: "reload" }),
-          ),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll(
+        [...SHELL, ...OCR].map(
+          (path) => new Request(local(path), { cache: "reload" }),
         ),
-      ),
+      );
+      const release = await (await cache.match(local("version.json"))).json();
+      if (CACHE !== "my-ration-titanium-" + release.build) {
+        await caches.delete(CACHE);
+        throw new Error("Release metadata and cache do not match");
+      }
+    })(),
   );
 });
 self.addEventListener("message", (event) => {
   if (event.data === "activate-update") event.waitUntil(self.skipWaiting());
+  if (event.data === "savor-version" && event.ports[0]) {
+    event.waitUntil(
+      caches.open(CACHE).then(async (cache) => {
+        const response = await cache.match(local("version.json"));
+        event.ports[0].postMessage(response ? await response.json() : null);
+      }),
+    );
+  }
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(

@@ -798,3 +798,24 @@ select.savor-native-select {
     transform: scale(1);
   }
 }
+.savor-update {
+  background: var(--panel);
+  color: var(--text);
+}
+.savor-update p {
+  font-size: 0.9rem;
+  margin-block: 4px;
+}
+.savor-update .segments[hidden] {
+  display: none;
+}
+.about-brand {
+  width: 110px;
+  height: auto;
+  margin-block: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .savor-update:not([hidden]) {
+    animation: savor-content-enter var(--motion-page) var(--motion-ease);
+  }
+}

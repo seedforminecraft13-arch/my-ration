@@ -2510,35 +2510,4 @@
     }
   }
   loadCatalog();
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker
-      .register("./sw.js")
-      .then((registration) => {
-        const notice = element("div", null, {
-          className: "update-notice",
-          hidden: true,
-        });
-        notice.append(
-          "Доступна новая версия. ",
-          button("Обновить", () => {
-            navigator.serviceWorker.addEventListener(
-              "controllerchange",
-              () => location.reload(),
-              { once: true },
-            );
-            registration.waiting?.postMessage("activate-update");
-          }),
-        );
-        document.body.append(notice);
-        const show = () => {
-          notice.hidden =
-            !registration.waiting || !navigator.serviceWorker.controller;
-        };
-        show();
-        registration.addEventListener("updatefound", () =>
-          registration.installing?.addEventListener("statechange", show),
-        );
-      })
-      .catch(() => {});
-  }
 })();

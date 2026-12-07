@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.17";
+let revision = "9.1.19";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -24,8 +24,8 @@ const server = createServer(async (req, res) => {
   if (!file.startsWith(root + "/")) return res.writeHead(404).end();
   try {
     let bytes = await readFile(file);
-    if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.17", revision);
+    if (relative === "sw.js" || relative === "version.json")
+      bytes = bytes.toString().replace("9.1.19", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.17";
+  revision = "9.1.19";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -389,13 +389,48 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.18";
+    const testDatabase = (write) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open("savor-update-test", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("records");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction(
+            "records",
+            write ? "readwrite" : "readonly",
+          );
+          const store = transaction.objectStore("records");
+          const request = write
+            ? store.put("retained", "sample")
+            : store.get("sample");
+          transaction.oncomplete = () => {
+            db.close();
+            resolve(request.result);
+          };
+          transaction.onerror = () => {
+            db.close();
+            reject(transaction.error);
+          };
+        };
+      });
+    await page.evaluate(testDatabase, true);
+    revision = "9.1.20";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
         .then((reg) => reg.update())
         .then(() => true),
     );
+    await page
+      .getByRole("button", { name: "Позже", exact: true })
+      .click({ timeout: 20000 });
+    assert.equal(await page.locator(".savor-update").isVisible(), false);
+    await page.evaluate(() => (location.hash = "personal"));
+    await page.locator("#savor-about > summary").click();
+    await page
+      .getByRole("button", { name: "Проверить обновления", exact: true })
+      .click();
     await Promise.all([
       page.waitForEvent("framenavigated", {
         predicate: (frame) => frame === page.mainFrame(),
@@ -409,11 +444,17 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.18") &&
-            !keys.includes("my-ration-titanium-9.1.17"),
+            keys.includes("my-ration-titanium-9.1.20") &&
+            !keys.includes("my-ration-titanium-9.1.19"),
         ),
     );
     await page.waitForLoadState();
+    await page.getByText("SAVOR обновлён", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(testDatabase, false), "retained");
+    assert.equal(
+      await page.evaluate(() => Ration.features().receipts.length),
+      1,
+    );
     await page.evaluate(() => (location.hash = "stockpage"));
     await page
       .getByRole("heading", { name: "Холодильник", exact: true })

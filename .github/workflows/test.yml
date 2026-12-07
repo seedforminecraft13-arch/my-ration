@@ -12,6 +12,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - run: node scripts/check-private-files.cjs
       - run: npm ci
       - run: npm test
       - run: npx playwright install --with-deps chromium webkit
