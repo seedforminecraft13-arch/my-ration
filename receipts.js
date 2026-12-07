@@ -88,13 +88,17 @@
     return matches.length === 1 ? matches[0][0] : "";
   }
 
-  function addRow(item = {}) {
+  function addRow(item = {}, fromOCR = false) {
     const row = element("fieldset", null, { className: "receipt-row" });
     row.append(element("legend", "Позиция"));
+    const originalName = fromOCR ? item.name : "";
+    const cleanName = originalName
+      ? R.receiptProductName(originalName)
+      : item.name;
     const name = element("input", null, {
       required: true,
       maxLength: 200,
-      value: item.name ?? "",
+      value: cleanName ?? "",
     });
     const quantity = element("input", null, {
       type: "number",
@@ -153,7 +157,16 @@
     const update = () => {
       amountLabel.hidden = !products[product.value];
       stockAmount.required = !!products[product.value];
-      stockAmount.value = "";
+      const pack =
+        originalName && products[product.value]
+          ? R.receiptPackQuantity(
+              name.value,
+              products[product.value].unit,
+              Number(quantity.value),
+              measure.value,
+            )
+          : null;
+      stockAmount.value = pack ?? "";
       if (products[product.value])
         amountLabel.firstChild.textContent =
           "Прибавить к остатку, " + products[product.value].unit;
@@ -170,6 +183,14 @@
       amountLabel,
       remove,
     );
+    if (originalName && originalName !== cleanName) {
+      const original = element("details");
+      original.append(
+        element("summary", "Как распознано"),
+        element("p", originalName),
+      );
+      row.append(original);
+    }
     rows.append(row);
     row.item = () => ({
       name: name.value.trim(),
@@ -194,7 +215,7 @@
   }
 
   const raw = element("textarea", null, { rows: 6 });
-  const apply = (found) => {
+  const apply = (found, fromOCR = false) => {
     declaredTotal = found.declaredTotal ?? null;
     discount.value = found.discount ?? "";
     loyalty.checked = !!found.loyalty;
@@ -202,7 +223,7 @@
     if (found.day) day.value = found.day;
     if (found.fiscal) fiscal.value = found.fiscal;
     rows.replaceChildren();
-    for (const item of found.items) addRow(item);
+    for (const item of found.items) addRow(item, fromOCR);
     const review = document.getElementById("receiptReview");
     if (review) {
       review.hidden = false;
@@ -221,7 +242,7 @@
       status.textContent += " Итог по чеку: " + money(declaredTotal) + ".";
   };
 
-  const parse = () => apply(R.parseReceipt(raw.value));
+  const parse = () => apply(R.parseReceipt(raw.value), true);
   const electronic = element("input", null, {
     type: "file",
     accept: ".json,.txt,application/json,text/plain",

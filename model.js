@@ -353,6 +353,50 @@
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
 
+  function receiptProductName(source) {
+    return source
+      .normalize("NFC")
+      .replace(/^[\s:;·|.]+|[\s:;·|]+$/g, "")
+      .replace(/\s+/g, " ")
+      .replace(/^крупа\s+манная(?=\s|$)/i, "Манная крупа")
+      .replace(/^(?:БЗМЖ\s+)?сыр\s+пл\.(?=\s|$)/i, "Сыр плавленый")
+      .replace(/^мак\.\s*изд\.(?=\s|$)/i, "Макаронные изделия")
+      .replace(/^масл\.\s*слив\.(?=\s|$)/i, "Масло сливочное")
+      .replace(/^мол\.(?=\s+\d+(?:[.,]\d+)?\s*%)/i, "Молоко")
+      .replace(
+        /(\d(?:[.,]\d+)?)\s*(кг|мл|г|л)(?=$|\s|[),;])/gi,
+        (_, amount, unit) => amount + " " + unit.toLowerCase(),
+      );
+  }
+
+  function receiptPackQuantity(name, unit, packages, receiptUnit = "") {
+    if (
+      !Number.isInteger(packages) ||
+      packages < 1 ||
+      (receiptUnit && !/^шт\.?$/i.test(receiptUnit.trim()))
+    )
+      return null;
+    const matches = [
+      ...name.matchAll(
+        /(?:^|\s)(\d+(?:[.,]\d+)?)\s*(кг|мл|г|л)(?=$|\s|[),;])/gi,
+      ),
+    ];
+    if (matches.length !== 1) return null;
+    const [, value, label] = matches[0];
+    const scales = {
+      г: ["mass", 1],
+      кг: ["mass", 1000],
+      мл: ["volume", 1],
+      л: ["volume", 1000],
+    };
+    const source = scales[label.toLowerCase()];
+    const target = scales[unit];
+    const amount = Number(value.replace(",", "."));
+    return target && source[0] === target[0] && amount > 0
+      ? round(((amount * source[1]) / target[1]) * packages)
+      : null;
+  }
+
   function parseReceipt(text) {
     const flat = normalize(text);
     const shop = shops.find((name) => flat.includes(normalize(name))) || "";
@@ -798,6 +842,8 @@
     saveFeatures,
     normalize,
     parseReceipt,
+    receiptProductName,
+    receiptPackQuantity,
     structuredReceipt,
     fiscalQR,
     shops,

@@ -110,3 +110,21 @@ test("quotes only complete, current, region-matched baskets and buys whole packa
     }),
   );
 });
+
+test("SAVOR receipt review preserves brands and fat, and normalizes known grocery abbreviations", () => {
+  assert.equal(
+    R.receiptProductName(":: КРУПА МАННАЯ 800Г |"),
+    "Манная крупа 800 г",
+  );
+  assert.equal(
+    R.receiptProductName("БЗМЖ СЫР ПЛ. HOCHLAND"),
+    "Сыр плавленый HOCHLAND",
+  );
+  assert.equal(R.receiptProductName("МОЛ. 2,5% 930МЛ"), "Молоко 2,5% 930 мл");
+  assert.equal(R.receiptProductName("МОЛ. НЕИЗВ."), "МОЛ. НЕИЗВ.");
+  assert.equal(R.receiptPackQuantity("Манная крупа 800 г", "г", 2), 1600);
+  assert.equal(R.receiptPackQuantity("Молоко 2,5% 930 мл", "л", 2), 1.86);
+  assert.equal(R.receiptPackQuantity("Молоко 930 мл", "г", 1), null);
+  assert.equal(R.receiptPackQuantity("Сыр плавленый HOCHLAND", "г", 1), null);
+  assert.equal(R.receiptPackQuantity("Молоко 930 мл", "л", 0.8, "л"), null);
+});

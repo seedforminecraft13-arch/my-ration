@@ -692,7 +692,7 @@
         : state.theme;
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]').content =
-      theme === "light" ? "#ebedf0" : "#101113";
+      theme === "light" ? "#ebedf0" : "#080808";
     quickActions.replaceChildren();
     if (!state.preferences.setup)
       quickActions.append(
