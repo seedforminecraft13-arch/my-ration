@@ -664,20 +664,27 @@ input[type="date"] {
 .retail-mark {
   background: #000;
 }
-.retail-emblem {
+.retail-mark img.retail-emblem {
   width: clamp(54px, 19vw, 84px);
   aspect-ratio: 1;
-  display: block;
-  background-image: url("./icons/retail/titanium-retail.webp");
-  background-repeat: no-repeat;
-  background-size: 200% 200%;
-  flex: 0 0 auto;
+  max-height: none;
+  object-fit: contain;
 }
-.retail-collection .retail-emblem {
+.retail-collection .retail-mark img.retail-emblem {
   width: clamp(75px, 32vw, 134px);
 }
-
-.express-emblem { width: 80%; height: 80%; object-fit: contain; }
+.retail-mark.retail-inline {
+  display: inline-flex;
+  width: 28px;
+  min-height: 0;
+  height: 28px;
+  padding: 2px;
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+  border-radius: 6px;
+}
+.retail-mark.retail-inline img.retail-emblem { width: 100%; }
+.locator-brand-marker .retail-mark img.retail-emblem { width: 100%; }
 .express-card { border-inline-start: 3px solid #91b4ca; }
 .express-card .retail-mark { margin-bottom: .5rem; }
 #marketDelivery input[type="text"] { width: 100%; }
@@ -685,3 +692,17 @@ input[type="date"] {
 .market-order { margin-block: .9rem; }
 .market-order label { display: flex; align-items: flex-start; gap: .6rem; }
 .market-order input[type="checkbox"] { width: auto; }
+
+.savor-splash { display: none; }
+.savor-booting .savor-splash {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .75rem;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #080808;
+  color: #b7b7b7;
+}
+.savor-splash img { width: min(45vw, 174px); }

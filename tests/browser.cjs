@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.7";
+let revision = "9.1.8";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.7", revision);
+      bytes = bytes.toString().replace("9.1.8", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.7";
+  revision = "9.1.8";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -294,7 +294,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.8";
+    revision = "9.1.9";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -314,8 +314,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.8") &&
-            !keys.includes("my-ration-titanium-9.1.7"),
+            keys.includes("my-ration-titanium-9.1.9") &&
+            !keys.includes("my-ration-titanium-9.1.8"),
         ),
     );
     await page.waitForLoadState();
@@ -488,8 +488,33 @@ async function testBrowser(name, url) {
     }
     await page.evaluate(() => (location.hash = "retail"));
     await page.locator("#retail .retail-emblem").first().waitFor();
-    assert.equal(await page.locator("#retail .retail-emblem").count(), 4);
-    assert.equal(await page.locator("#retail .express-emblem").count(), 2);
+    assert.equal(await page.locator("#retail img.retail-emblem").count(), 6);
+    assert.equal(await page.title(), "SAVOR");
+    assert.equal(
+      await page
+        .locator('meta[name="apple-mobile-web-app-title"]')
+        .getAttribute("content"),
+      "SAVOR",
+    );
+    const manifest = await page.evaluate(() =>
+      fetch("./manifest.webmanifest").then((response) => response.json()),
+    );
+    assert.deepEqual(
+      [
+        manifest.name,
+        manifest.short_name,
+        manifest.id,
+        manifest.start_url,
+        manifest.scope,
+      ],
+      ["SAVOR", "SAVOR", "./", "./index.html", "./"],
+    );
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("#retail img.retail-emblem")].every(
+        (img) => img.complete && img.naturalWidth > 0,
+      ),
+    );
+
     await page.evaluate(() => (location.hash = "shopping"));
     assert.equal(
       await page
@@ -527,7 +552,7 @@ async function testBrowser(name, url) {
     assert.ok(
       await page.evaluate(() =>
         caches
-          .match("/my-ration/icons/retail/titanium-retail.webp")
+          .match("/my-ration/assets/brands/stores/perekrestok.webp")
           .then(Boolean),
       ),
     );

@@ -1,10 +1,10 @@
 {
-  "name": "Мой рацион",
-  "short_name": "Рацион",
+  "name": "SAVOR",
+  "short_name": "SAVOR",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0c0d0f",
-  "theme_color": "#101113",
+  "background_color": "#080808",
+  "theme_color": "#080808",
   "icons": [
     {
       "src": "icon-192.png",

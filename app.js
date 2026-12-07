@@ -866,6 +866,8 @@
       if (!Object.hasOwn(R.express, shop) && !candidates.length) continue;
       const check = state.deliveryChecks?.[shop];
       const card = element("div", null, { className: "express-card" });
+      const mark = window.RationRetail?.inline(shop);
+      if (mark) card.append(mark);
       card.append(element("h3", shop));
       if (R.express[shop])
         card.append(
@@ -1497,6 +1499,8 @@
         .filter(Boolean)
         .join(" · "),
     );
+    const mark = window.RationRetail?.inline(row.shop);
+    if (mark) line.prepend(mark);
     if (row.source) {
       try {
         const link = new URL(row.source);

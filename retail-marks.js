@@ -1,34 +1,36 @@
 (() => {
   const { $, element, button } = RationUI;
   const marks = {
-    Перекрёсток: "0% 0%",
-    Пятёрочка: "100% 0%",
-    Дикси: "0% 100%",
-    Магнит: "100% 100%",
+    Перекрёсток: "perekrestok",
+    Пятёрочка: "pyaterochka",
+    Дикси: "dixy",
+    Магнит: "magnit",
+    Самокат: "samokat",
+    "Яндекс Лавка": "yandex-lavka",
   };
-  const delivery = { Самокат: "samokat", "Яндекс Лавка": "lavka" };
+  const delivery = new Set(["Самокат", "Яндекс Лавка"]);
   function badge(name, current = "idle") {
-    const position = marks[name];
     const face = element("span", null, { className: "retail-mark" });
     face.dataset.state = current;
-    if (position) {
-      const symbol = element("span", null, { className: "retail-emblem" });
-      symbol.setAttribute("role", "img");
-      symbol.setAttribute("aria-label", name);
-      symbol.style.backgroundPosition = position;
-      face.append(symbol);
-    } else if (delivery[name]) {
+    if (Object.hasOwn(marks, name)) {
       face.append(
         element("img", null, {
-          src: "./icons/retail/" + delivery[name] + ".webp",
+          src: "./assets/brands/stores/" + marks[name] + ".webp",
           alt: name,
-          className: "express-emblem",
+          className: "retail-emblem",
         }),
       );
     } else face.append(element("span", name, { className: "retail-label" }));
     return face;
   }
-  window.RationRetail = { badge };
+  function inline(name) {
+    if (!Object.hasOwn(marks, name)) return null;
+    const mark = badge(name);
+    mark.classList.add("retail-inline");
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  }
+  window.RationRetail = { badge, inline };
   const page = $("retail91");
   const controls = element("div", null, { className: "segments" });
   const cardList = element("div", null, { className: "retail-collection" });
@@ -46,9 +48,9 @@
     for (const node of controls.children)
       node.setAttribute("aria-pressed", String(node.dataset.state === key));
     cardList.replaceChildren();
-    for (const name of [...Object.keys(marks), ...Object.keys(delivery)]) {
+    for (const name of Object.keys(marks)) {
       const card = element("section");
-      if (delivery[name]) card.classList.add("express-card");
+      if (delivery.has(name)) card.classList.add("express-card");
       card.append(badge(name, key), element("h2", name));
       cardList.append(card);
     }
@@ -70,7 +72,7 @@
     themes,
     element(
       "p",
-      "Металлические иллюстрации по предоставленному изображению. Приложение не представляет торговые сети.",
+      "Стилизованные иллюстрации торговых сетей. Права на знаки принадлежат их владельцам.",
     ),
     cardList,
   );

@@ -359,9 +359,22 @@
     }
     render();
   }
-  function line(parent, t, fn) {
+  function showShopMark(row, shop) {
+    const mark = window.RationRetail?.inline(shop);
+    if (mark) row.prepend(mark);
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    for (const row of $("priceList").querySelectorAll("[data-shop]"))
+      if (!row.querySelector(".retail-inline"))
+        showShopMark(row, row.dataset.shop);
+  });
+  function line(parent, t, fn, shop) {
     let p = document.createElement("p");
     p.textContent = t + " ";
+    if (shop) {
+      p.dataset.shop = shop;
+      showShopMark(p, shop);
+    }
     if (fn) {
       let b = document.createElement("button");
       b.textContent = "Удалить";
@@ -467,6 +480,7 @@
                 arr.splice(i, 1);
                 save();
               },
+          id === "priceList" ? x.shop : undefined,
         ),
       );
     }
