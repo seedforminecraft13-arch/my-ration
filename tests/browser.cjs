@@ -265,7 +265,6 @@ async function testBrowser(name, url) {
     await context.setOffline(true);
     await page.reload();
     await page.locator("#receiptPhoto").setInputFiles(file);
-    await page.getByRole("button", { name: "Распознать фото" }).click();
     await page.getByText(/Найдено строк: 1/).waitFor({ timeout: 45000 });
     assert.match(
       await page.getByLabel("Название", { exact: true }).inputValue(),

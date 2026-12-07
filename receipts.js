@@ -427,13 +427,32 @@
     ctx.drawImage(image, -w / 2, -h / 2, w, h);
     ctx.restore();
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const histogram = new Uint32Array(256);
     for (let i = 0; i < frame.data.length; i += 4) {
-      const gray =
+      const gray = Math.round(
         0.299 * frame.data[i] +
-        0.587 * frame.data[i + 1] +
-        0.114 * frame.data[i + 2];
-      const contrasted = (gray - 128) * 1.32 + 128;
-      frame.data[i] = frame.data[i + 1] = frame.data[i + 2] = contrasted;
+          0.587 * frame.data[i + 1] +
+          0.114 * frame.data[i + 2],
+      );
+      frame.data[i] = gray;
+      histogram[gray]++;
+    }
+    const percentile = (fraction) => {
+      const target = Math.ceil(canvas.width * canvas.height * fraction);
+      let seen = 0;
+      for (let tone = 0; tone < histogram.length; tone++) {
+        seen += histogram[tone];
+        if (seen >= target) return tone;
+      }
+      return 255;
+    };
+    const dark = percentile(0.01);
+    const light = percentile(0.99);
+    const slope = Math.min(1.7, 255 / Math.max(1, light - dark));
+    const offset = (255 - slope * (dark + light)) / 2;
+    for (let i = 0; i < frame.data.length; i += 4) {
+      const gray = frame.data[i] * slope + offset;
+      frame.data[i] = frame.data[i + 1] = frame.data[i + 2] = gray;
     }
     ctx.putImageData(frame, 0, 0);
     return canvas;
@@ -463,8 +482,10 @@
     }
   }
 
-  const run = button("Распознать фото", async () => {
-    if (!photoUrl || recognizing) return;
+  let pendingPhoto;
+  async function recognizePhoto() {
+    if (!photoUrl || recognizing || hashing) return;
+    pendingPhoto = undefined;
     recognizing = true;
     capture.classList.add("is-scanning");
     ocrConfidence = null;
@@ -520,9 +541,15 @@
       if (worker) await worker.terminate().catch(() => {});
       recognizing = false;
       capture.classList.remove("is-scanning");
-      run.disabled = !photoUrl;
+      run.disabled = !photoUrl || hashing;
+      resumePhoto();
     }
-  });
+  }
+  function resumePhoto() {
+    if (pendingPhoto === generation && !hashing && !recognizing)
+      recognizePhoto();
+  }
+  const run = button("Повторить распознавание", recognizePhoto);
   run.disabled = true;
 
   async function pickPhoto(input) {
@@ -562,11 +589,13 @@
           : await digest(new TextEncoder().encode(hashes.sort().join(":")));
       if (token !== generation) return;
       photoHash = hash;
-      status.textContent = R.features().receipts.some(
+      const duplicate = R.features().receipts.some(
         (receipt) => hash && receipt.photo === hash,
-      )
+      );
+      status.textContent = duplicate
         ? "Этот файл уже был учтён."
-        : "Фото загружено. Можно запустить распознавание.";
+        : "Фото загружено.";
+      if (!duplicate) pendingPhoto = token;
     } catch {
       if (token === generation)
         status.textContent =
@@ -575,6 +604,7 @@
       if (token === generation) {
         hashing = false;
         run.disabled = recognizing;
+        resumePhoto();
       }
     }
   }
@@ -712,10 +742,18 @@
   imports.append(
     filesLabel(camera, "Снять на камеру"),
     filesLabel(gallery, "Выбрать фотографии"),
-    filesLabel(electronic, "Электронный чек JSON или TXT"),
   );
   cameraLabel.remove();
-  capture.append(photoFrame, counter, controls, imports, run, qr, status);
+  const alternatives = element("details", null, {
+    className: "receipt-alternatives",
+  });
+  alternatives.append(
+    element("summary", "Другие способы"),
+    filesLabel(electronic, "Электронный чек JSON или TXT"),
+    run,
+    qr,
+  );
+  capture.append(photoFrame, counter, controls, imports, status, alternatives);
   const review = element("section", null, {
     id: "receiptReview",
     hidden: true,
