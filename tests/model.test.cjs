@@ -128,3 +128,36 @@ test("SAVOR receipt review preserves brands and fat, and normalizes known grocer
   assert.equal(R.receiptPackQuantity("Сыр плавленый HOCHLAND", "г", 1), null);
   assert.equal(R.receiptPackQuantity("Молоко 930 мл", "л", 0.8, "л"), null);
 });
+
+test("receipt identity is shop-scoped and preserves variant punctuation", () => {
+  assert.equal(
+    R.receiptIdentityKey("Дикси", "Молоко  2,5% 930 мл"),
+    R.receiptIdentityKey("ДИКСИ", "молоко 2,5% 930 мл"),
+  );
+  assert.notEqual(
+    R.receiptIdentityKey("Дикси", "Молоко 2,5% 930 мл"),
+    R.receiptIdentityKey("Дикси", "Молоко 25% 930 мл"),
+  );
+  assert.notEqual(
+    R.receiptIdentityKey("Дикси", "Молоко"),
+    R.receiptIdentityKey("Магнит", "Молоко"),
+  );
+});
+
+test("receipt retry prefers arithmetic and respects explicit discounts", () => {
+  const accurate = R.scoreReceiptReading({
+    text: "Молоко 100,00\nСкидка 10,00\nИтого 90,00",
+    confidence: 83,
+  });
+  const bad = R.scoreReceiptReading({
+    text: "Молоко 102,00\nИтого 90,00",
+    confidence: 98,
+  });
+  assert.equal(accurate.retry, false);
+  assert.equal(bad.retry, true);
+  assert.ok(accurate.score > bad.score);
+  assert.equal(
+    R.scoreReceiptReading({ text: "неразборчиво", confidence: 98 }).retry,
+    true,
+  );
+});

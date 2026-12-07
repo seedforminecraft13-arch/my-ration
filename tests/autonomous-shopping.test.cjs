@@ -208,3 +208,53 @@ test("conditional express item discounts require public eligibility and exclude 
     null,
   );
 });
+
+test("product rules apply before cheapest-pack selection and enforce declared allergens", () => {
+  const prefs = {
+    1: {
+      requiredBrand: "бренд а",
+      allowedVariants: ["длиннозерный"],
+      excludedAllergens: ["арахис"],
+    },
+  };
+  const expected = {
+    ...offer("Дикси", "1", 55),
+    brand: "Бренд А",
+    variant: "длиннозёрный",
+    allergens: [],
+  };
+  const candidates = [
+    { ...expected, brand: "Бренд Б", price: 1 },
+    { ...expected, variant: "круглозёрный", price: 2 },
+    { ...expected, allergens: undefined, price: 3 },
+    { ...expected, allergens: ["Арахис"], price: 4 },
+    expected,
+  ];
+  const options = { ...state, productPreferences: prefs };
+  const exact = M.exactQuote([{ id: "1", quantity: 1 }], candidates, options);
+  assert.equal(exact.recommendation.total, 55);
+  assert.equal(
+    M.quote([{ id: "1", quantity: 1 }], candidates, true, options).total,
+    55,
+  );
+});
+
+test("brand preference breaks a tie but never overrides lower cost", () => {
+  const item = [{ id: "1", quantity: 1 }];
+  const cheaper = { ...offer("Дикси", "1", 44), brand: "Б" };
+  const preferred = { ...cheaper, brand: "А", price: 45 };
+  const options = {
+    ...state,
+    productPreferences: { 1: { preferredBrand: "а" } },
+  };
+  assert.equal(
+    M.exactQuote(item, [preferred, cheaper], options).recommendation.rows[0]
+      .price.brand,
+    "Б",
+  );
+  assert.equal(
+    M.exactQuote(item, [cheaper, { ...preferred, price: 44 }], options)
+      .recommendation.rows[0].price.brand,
+    "А",
+  );
+});

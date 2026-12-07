@@ -1,4 +1,4 @@
-const CACHE = "my-ration-titanium-9.1.9";
+const CACHE = "my-ration-titanium-9.1.10";
 const ROOT = new URL("./", self.location);
 const SHELL = [
   "index.html",

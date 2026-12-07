@@ -322,6 +322,8 @@
       deliveryChecks: {},
       portions: 1,
       alternatives: false,
+      productPreferences: {},
+      receiptIdentities: {},
       stopPenalty: 50,
       targetPrices: {},
       enabledPromos: {},
@@ -352,6 +354,18 @@
       .replace(/ё/g, "е")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
+
+  function receiptIdentityKey(shop, originalName) {
+    // Preserve punctuation that can distinguish decimal values and package formats.
+    return JSON.stringify([
+      normalize(shop),
+      originalName
+        .normalize("NFC")
+        .toLocaleLowerCase("ru")
+        .trim()
+        .replace(/\s+/g, " "),
+    ]);
+  }
 
   function receiptProductName(source) {
     return source
@@ -488,6 +502,29 @@
         : {}),
       ...(loyalty ? { loyalty } : {}),
       ...(total ? { declaredTotal: Number(total[1].replace(",", ".")) } : {}),
+    };
+  }
+
+  function scoreReceiptReading(reading) {
+    const found = parseReceipt(reading.text);
+    const total = found.items.reduce((sum, item) => sum + item.total, 0);
+    const hasTotal = Number.isFinite(found.declaredTotal);
+    const balanced =
+      hasTotal &&
+      found.items.length > 0 &&
+      (Math.abs(total - found.declaredTotal) < 0.02 ||
+        (found.discount > 0 &&
+          Math.abs(total - found.discount - found.declaredTotal) < 0.02));
+    const confidence = Number.isFinite(reading.confidence)
+      ? reading.confidence
+      : 0;
+    return {
+      retry: !found.items.length || confidence < 70 || (hasTotal && !balanced),
+      score:
+        (balanced ? 200 : 0) +
+        Math.min(found.items.length, 20) * 5 +
+        (found.fiscal ? 8 : 0) +
+        confidence / 10,
     };
   }
 
@@ -636,6 +673,8 @@
         "county",
         "name",
         "sku",
+        "brand",
+        "variant",
       ]) {
         if (
           row[key] != null &&
@@ -643,6 +682,16 @@
         )
           throw Error("Неверное поле: " + key);
       }
+      if (
+        row.allergens != null &&
+        (!Array.isArray(row.allergens) ||
+          row.allergens.length > 40 ||
+          row.allergens.some(
+            (name) =>
+              typeof name !== "string" || !name.trim() || name.length > 80,
+          ))
+      )
+        throw Error("Неверные данные об аллергенах");
       if (row.barcode != null && !/^\d{8,14}$/.test(row.barcode))
         throw Error("Неверный штрихкод");
       if (row.service != null) {
@@ -843,6 +892,8 @@
     normalize,
     parseReceipt,
     receiptProductName,
+    receiptIdentityKey,
+    scoreReceiptReading,
     receiptPackQuantity,
     structuredReceipt,
     fiscalQR,

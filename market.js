@@ -166,13 +166,37 @@
     });
   }
 
-  function lineOffer(item, row) {
+  function lineOffer(item, row, state) {
     const substitute = row.productId !== item.id;
     if (substitute && row.substitutes?.[item.id] == null) return null;
+    const prefs = state.productPreferences?.[item.id] || {};
+    const brand = R.normalize(row.brand || "");
+    const variant = R.normalize(row.variant || "");
+    const allowed = prefs.allowedVariants || [];
+    const excludedAllergens = prefs.excludedAllergens || [];
+    if (
+      (prefs.requiredBrand && brand !== prefs.requiredBrand) ||
+      (prefs.excludedBrands || []).includes(brand) ||
+      (allowed.length && !allowed.includes(variant)) ||
+      (prefs.excludedVariants || []).includes(variant) ||
+      (excludedAllergens.length &&
+        (!Array.isArray(row.allergens) ||
+          row.allergens.some((name) =>
+            excludedAllergens.includes(R.normalize(name)),
+          )))
+    )
+      return null;
     const perPack = substitute ? row.substitutes[item.id] : row.packQuantity;
     const packs = Math.max(1, Math.ceil(item.quantity / perPack - 1e-9));
     const cents = Math.round(row.price * 100) * packs;
-    return { ...item, price: row, packs, cents, substitute };
+    return {
+      ...item,
+      price: row,
+      packs,
+      cents,
+      substitute,
+      preferredBrand: !!brand && brand === prefs.preferredBrand,
+    };
   }
 
   function serviceCosts(rows, state) {
@@ -239,8 +263,11 @@
   }
 
   function compareQuotes(a, b, state) {
+    const preference = () =>
+      b.rows.filter((row) => row.preferredBrand).length -
+      a.rows.filter((row) => row.preferredBrand).length;
     if (state.marketMode === "single")
-      return a.stores - b.stores || a.total - b.total;
+      return a.stores - b.stores || a.total - b.total || preference();
     if (state.marketMode === "balance") {
       const penalty = state.stopPenalty ?? 50;
       const tripWeight = (plan) =>
@@ -262,10 +289,11 @@
           b.total -
           b.stores * penalty -
           tripWeight(b) ||
-        a.total - b.total
+        a.total - b.total ||
+        preference()
       );
     }
-    return a.total - b.total || a.stores - b.stores;
+    return a.total - b.total || a.stores - b.stores || preference();
   }
 
   function exactQuote(basket, prices, state = {}, limit = 18000) {
@@ -277,8 +305,9 @@
               row.available !== false &&
               (!item.barcode || row.barcode === item.barcode),
           )
-          .map((row) => lineOffer(item, row))
+          .map((row) => lineOffer(item, row, state))
           .filter((line) => line && (state.alternatives || !line.substitute))
+          .sort((a, b) => Number(a.preferredBrand) - Number(b.preferredBrand))
           .map((line) => [
             JSON.stringify([
               pointKey(line.price),
@@ -334,12 +363,13 @@
     const rows = basket.map((item) => {
       const options = prices
         .filter((row) => !item.barcode || row.barcode === item.barcode)
-        .map((row) => lineOffer(item, row))
+        .map((row) => lineOffer(item, row, state))
         .filter((line) => line && (alternatives || !line.substitute))
         .sort(
           (a, b) =>
             a.cents - b.cents ||
             Number(a.substitute) - Number(b.substitute) ||
+            Number(b.preferredBrand) - Number(a.preferredBrand) ||
             b.price.date.localeCompare(a.price.date) ||
             Number(!!state.preferredStores?.[b.price.shop]) -
               Number(!!state.preferredStores?.[a.price.shop]),

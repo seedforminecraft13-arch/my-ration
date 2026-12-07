@@ -947,6 +947,90 @@
     return age >= 0 && age <= 7;
   }
 
+  function productPreferenceSettings() {
+    const details = element("details");
+    const form = element("form");
+    const entries = Object.entries(products).map(([id, product]) => [
+      id,
+      product.name,
+    ]);
+    const product = picker(
+      entries,
+      entries[0][0],
+      "Продукт для правил закупки",
+    );
+    const fields = [
+      ["preferredBrand", "Предпочтительный бренд", false],
+      ["requiredBrand", "Только бренд", false],
+      ["excludedBrands", "Исключённые бренды через запятую", true],
+      ["allowedVariants", "Допустимые разновидности через запятую", true],
+      ["excludedVariants", "Исключённые разновидности через запятую", true],
+      ["excludedAllergens", "Исключённые аллергены через запятую", true],
+    ].map(([key, title, list]) => {
+      const field = element("input", null, { maxLength: 250 });
+      const label = element("label", title);
+      label.append(field);
+      return { key, list, field, label };
+    });
+    const read = () => {
+      const prefs = R.features().productPreferences?.[product.value] || {};
+      for (const { key, list, field } of fields)
+        field.value = list ? (prefs[key] || []).join(", ") : prefs[key] || "";
+    };
+    product.onchange = read;
+    form.append(
+      product,
+      ...fields.map(({ label }) => label),
+      element("button", "Сохранить правила продукта", { type: "submit" }),
+    );
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const state = R.features();
+      const preferences = { ...state.productPreferences };
+      const rule = Object.fromEntries(
+        fields.flatMap(({ key, list, field }) => {
+          const value = list
+            ? field.value.split(",").map(R.normalize).filter(Boolean)
+            : R.normalize(field.value);
+          return value.length ? [[key, value]] : [];
+        }),
+      );
+      if (Object.keys(rule).length) preferences[product.value] = rule;
+      else delete preferences[product.value];
+      R.saveFeatures({ ...state, productPreferences: preferences });
+    };
+    read();
+    details.append(element("summary", "Предпочтения по продуктам"), form);
+    return details;
+  }
+
+  function marketAccounts() {
+    const details = element("details");
+    details.append(
+      element("summary", "Подключённые магазины"),
+      element(
+        "p",
+        "Персональные цены появятся после подключения разрешённой авторизации. Пароли и SMS-коды в SAVOR не вводятся.",
+      ),
+    );
+    for (const shop of R.shops) {
+      const line = element("p", shop + " · Подключение пока недоступно");
+      const mark = window.RationRetail?.inline(shop);
+      if (mark) line.prepend(mark);
+      else
+        document.addEventListener(
+          "DOMContentLoaded",
+          () => {
+            const loaded = window.RationRetail?.inline(shop);
+            if (loaded) line.prepend(loaded);
+          },
+          { once: true },
+        );
+      details.append(line);
+    }
+    return details;
+  }
+
   function renderShoppingPlan(view, recommendation, today) {
     const orders = recommendation?.orders || [];
     window.rationShoppingPlan = orders.filter(
@@ -1367,6 +1451,12 @@
       }
       const details = element("details");
       details.append(element("summary", "Почему выбраны эти позиции"));
+      details.append(
+        element(
+          "p",
+          "Предварительный итог. Сумма к оплате проверяется на стороне магазина.",
+        ),
+      );
       for (const entry of recommendation.rows)
         details.append(quoteLine(entry, today, []));
       recommendationView.append(details);
@@ -1521,7 +1611,7 @@
     return line;
   }
 
-  function quoteLine({ id, price, packs, substitute }, today, old) {
+  function quoteLine({ id, quantity, price, packs, substitute }, today, old) {
     const box = element("div", null, { className: "quote-line" });
     box.append(
       element(
@@ -1536,6 +1626,18 @@
           element(
             "p",
             "Замена: " + (price.name || products[price.productId].name),
+          ),
+        );
+      const perPack = substitute ? price.substitutes[id] : price.packQuantity;
+      const surplus = R.round(packs * perPack - quantity);
+      if (surplus > 0)
+        box.append(
+          element(
+            "p",
+            "Остаток после покупки: " +
+              surplus.toLocaleString("ru-RU") +
+              " " +
+              products[id].unit,
           ),
         );
       box.append(priceLine(price, today));
@@ -1765,6 +1867,9 @@
             "county",
             "name",
             "sku",
+            "brand",
+            "variant",
+            "allergens",
             "size",
             "unit",
             "loyalty",
@@ -1856,12 +1961,16 @@
       element("summary", "Район, доставка и бюджет"),
       form,
       element("section", null, { id: "marketDelivery" }),
+      productPreferenceSettings(),
+      marketAccounts(),
       schedule,
     );
     const display = section(
       "Анализ закупки",
       zone,
-      element("p", "Подтверждённая стоимость", { className: "muted" }),
+      element("p", "Расчёт по подтверждённым предложениям", {
+        className: "muted",
+      }),
       element("p", "Нет оценки", {
         id: "marketTotal",
         className: "experience-number",

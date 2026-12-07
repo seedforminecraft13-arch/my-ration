@@ -88,12 +88,17 @@
     return matches.length === 1 ? matches[0][0] : "";
   }
 
-  function addRow(item = {}, fromOCR = false) {
+  function addRow(item = {}, fromOCR = false, sourceShop = shop.value) {
     const row = element("fieldset", null, { className: "receipt-row" });
     row.append(element("legend", "Позиция"));
     const originalName = fromOCR ? item.name : "";
+    const identityKey =
+      originalName && sourceShop
+        ? R.receiptIdentityKey(sourceShop, originalName)
+        : "";
+    const saved = identityKey && R.features().receiptIdentities?.[identityKey];
     const cleanName = originalName
-      ? R.receiptProductName(originalName)
+      ? saved?.name || R.receiptProductName(originalName)
       : item.name;
     const name = element("input", null, {
       required: true,
@@ -141,9 +146,11 @@
     ];
     const product = picker(
       options,
-      /(?:пакет|батаре|салфет|бытов|моющ|зажигал|доставк)/i.test(name.value)
-        ? "expense"
-        : matchProduct(name.value),
+      saved?.productId && products[saved.productId]
+        ? saved.productId
+        : /(?:пакет|батаре|салфет|бытов|моющ|зажигал|доставк)/i.test(name.value)
+          ? "expense"
+          : matchProduct(name.value),
       "Продукт холодильника",
     );
     const stockAmount = element("input", null, {
@@ -154,13 +161,22 @@
     });
     const amountLabel = label("Прибавить к остатку", stockAmount);
     const remove = button("Убрать позицию", () => row.remove());
+    const remember = element("input", null, { type: "checkbox" });
+    if (identityKey) {
+      const field = element(
+        "label",
+        "Запомнить сопоставление для этого магазина",
+      );
+      field.append(remember);
+      row.append(field);
+    }
     const update = () => {
       amountLabel.hidden = !products[product.value];
       stockAmount.required = !!products[product.value];
       const pack =
         originalName && products[product.value]
           ? R.receiptPackQuantity(
-              name.value,
+              originalName,
               products[product.value].unit,
               Number(quantity.value),
               measure.value,
@@ -200,6 +216,8 @@
       listedUnitPrice: price.value === "" ? null : Number(price.value),
       expenseOnly: product.value === "expense",
       productId: products[product.value] ? product.value : null,
+      originalName,
+      remember: !!identityKey && remember.checked,
       stockAmount: products[product.value]
         ? Number(stockAmount.value)
         : Number(quantity.value),
@@ -344,6 +362,15 @@
     return scriptLoad;
   }
 
+  async function trySparseReading(worker, canvas) {
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: "11" });
+      return (await worker.recognize(canvas)).data;
+    } catch {
+      return null;
+    }
+  }
+
   const run = button("Распознать фото", async () => {
     if (!photoUrl || recognizing) return;
     recognizing = true;
@@ -372,11 +399,22 @@
       const texts = [];
       const confidences = [];
       for (const [index, source] of sources.entries()) {
-        const { data } = await worker.recognize(
-          await preparePhoto(source, rotations[index]),
-        );
-        if (Number.isFinite(data.confidence)) confidences.push(data.confidence);
+        const canvas = await preparePhoto(source, rotations[index]);
+        await worker.setParameters({ tessedit_pageseg_mode: "6" });
+        let { data } = await worker.recognize(canvas);
         if (token !== generation) return;
+        const initial = R.scoreReceiptReading(data);
+        if (initial.retry) {
+          status.textContent = "Повторная попытка распознавания…";
+          const alternative = await trySparseReading(worker, canvas);
+          if (
+            alternative &&
+            R.scoreReceiptReading(alternative).score > initial.score
+          )
+            data = alternative;
+        }
+        if (token !== generation) return;
+        if (Number.isFinite(data.confidence)) confidences.push(data.confidence);
         texts.push(data.text);
       }
       ocrConfidence = confidences.length ? Math.min(...confidences) : null;
@@ -591,7 +629,16 @@
     hidden: true,
     className: "receipt-review",
   });
-  review.append(element("h2", "Проверка чека"), disclosure, form);
+  const remembered = element("details");
+  remembered.append(element("summary", "Запомненные сопоставления"));
+  remembered.append(
+    button("Сбросить сопоставления", () => {
+      if (!confirm("Удалить сохранённые сопоставления товаров?")) return;
+      R.saveFeatures({ ...R.features(), receiptIdentities: {} });
+      status.textContent = "Сопоставления сброшены.";
+    }),
+  );
+  review.append(element("h2", "Проверка чека"), disclosure, form, remembered);
   tools.append(
     capture,
     button("Ввести чек вручную", () => {
@@ -704,7 +751,15 @@
           stockChanges.set("custom:" + key, movement);
           product.quantity = R.round(product.quantity + item.stockAmount);
         }
+        if (item.remember && item.productId && shopName) {
+          const key = R.receiptIdentityKey(shopName, item.originalName);
+          state.receiptIdentities = {
+            ...state.receiptIdentities,
+            [key]: { name: item.name, productId: item.productId },
+          };
+        }
         diary.prices.push({
+          ...(item.originalName ? { originalName: item.originalName } : {}),
           name: item.name,
           quantity: item.quantity,
           value: item.total,
