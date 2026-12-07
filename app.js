@@ -69,6 +69,7 @@
   const needDevices = (name) => requiredEquipment[name] || [];
   const canCook = (name, state) =>
     needDevices(name).every((device) => state.equipment[device] !== false);
+  let localBasket = [];
   let livePrices = [];
   let priceStatus = "Загрузка каталога…";
   let period = "week";
@@ -1315,6 +1316,14 @@
       if (item) item.quantity = R.round(item.quantity + deficit);
       else basket.push({ id, quantity: deficit });
     }
+    localBasket = basket
+      .filter(({ id }) => products[id])
+      .map(({ id, quantity }) => ({
+        id: String(id),
+        name: id === "23" ? "Хлеб для сэндвичей" : products[id].name,
+        unit: products[id].unit,
+        quantity,
+      }));
     $("basketDates").textContent =
       dateLabel(today) +
       " — " +
@@ -2282,6 +2291,169 @@
     };
   }
 
+  function setupLocalSync() {
+    const sync = window.SavorLocalSync;
+    const available = Boolean(sync && globalThis.crypto?.subtle);
+    let transfer;
+    const key = element("input", null, {
+      type: "password",
+      readOnly: true,
+      autocomplete: "off",
+    });
+    key.setAttribute("aria-label", "Ключ обмена");
+    const status = element("p", null, { role: "status" });
+    const output = element("ul");
+    const file = element("input", null, {
+      type: "file",
+      accept: ".savor,application/json",
+      disabled: true,
+    });
+    const pickerLabel = element("label", "Открыть файл результата");
+    pickerLabel.append(file);
+    const copy = button("Показать ключ", () => {
+      const shown = key.type === "text";
+      key.type = shown ? "password" : "text";
+      copy.textContent = shown ? "Показать ключ" : "Скрыть ключ";
+    });
+    const clear = button("Отменить обмен", () => {
+      transfer = undefined;
+      output.replaceChildren();
+      key.value = "";
+      key.type = "password";
+      copy.textContent = "Показать ключ";
+      copy.disabled = clear.disabled = file.disabled = true;
+      status.textContent = "Ключ удалён из этой вкладки.";
+    });
+    copy.disabled = clear.disabled = true;
+    const create = button("Скачать запрос для ПК", async () => {
+      const state = R.features();
+      try {
+        create.disabled = true;
+        const request = sync.request({
+          region: state.region || "Москва",
+          budget: state.budget,
+          items: localBasket,
+        });
+        const secret = sync.secret();
+        const encrypted = await sync.seal("request", request, secret);
+        transfer = { request, secret };
+        output.replaceChildren();
+        key.value = secret;
+        key.type = "password";
+        copy.textContent = "Показать ключ";
+        copy.disabled = clear.disabled = file.disabled = false;
+        download("savor-request.savor", JSON.parse(encrypted));
+        status.textContent =
+          "Запрос зашифрован. Передайте файл и ключ на ПК отдельно.";
+      } catch {
+        status.textContent =
+          "Не удалось создать запрос. Проверьте, есть ли продукты в списке закупок.";
+      } finally {
+        create.disabled = false;
+      }
+    });
+    create.disabled = !available;
+    file.onchange = async () => {
+      const current = transfer;
+      const selected = file.files[0];
+      if (!current || !selected) return;
+      try {
+        if (
+          selected.size > sync.MAX_FILE ||
+          Date.now() >= current.request.expires
+        )
+          throw Error("Файл слишком большой или срок запроса истёк.");
+        const result = await sync.open(
+          "result",
+          await selected.text(),
+          current.secret,
+        );
+        if (current !== transfer) return;
+        const items = new Map(
+          current.request.items.map((row) => [row.id, row]),
+        );
+        if (
+          result.id !== current.request.id ||
+          result.created < current.request.created ||
+          result.offers.some((row) => !items.has(row.id))
+        )
+          throw Error("Результат не соответствует текущему запросу.");
+        const liveState = R.features();
+        const changed =
+          JSON.stringify(localBasket) !==
+            JSON.stringify(current.request.items) ||
+          (liveState.region || "Москва") !== current.request.region ||
+          liveState.budget !== current.request.budget;
+        output.replaceChildren();
+        if (changed) {
+          status.textContent =
+            "Список закупки изменился. Создайте новый запрос.";
+        } else {
+          status.textContent = {
+            "no-approved-source": "На ПК пока нет разрешённых источников цен.",
+            "no-matching-offers":
+              "В опубликованном снимке нет сегодняшних предложений для запроса.",
+            "public-estimates":
+              "Городские ориентиры из снимка. Точка продажи и итог заказа не подтверждены.",
+          }[result.status];
+          for (const row of result.offers)
+            output.append(
+              element(
+                "li",
+                items.get(row.id).name +
+                  " · " +
+                  row.shop +
+                  " · " +
+                  money(row.price) +
+                  " за " +
+                  row.pack +
+                  " " +
+                  items.get(row.id).unit +
+                  " · " +
+                  row.date,
+              ),
+            );
+        }
+        transfer = undefined;
+        key.value = "";
+        key.type = "password";
+        copy.textContent = "Показать ключ";
+        copy.disabled = clear.disabled = file.disabled = true;
+      } catch (error) {
+        if (current === transfer)
+          status.textContent = "Ошибка импорта. " + error.message;
+      } finally {
+        file.value = "";
+      }
+    };
+    const panel = element("details", null, { className: "local-sync" });
+    panel.append(
+      element("summary", "Синхронизация через файл"),
+      element(
+        "p",
+        available
+          ? "Обмен с ПК без серверного подключения. Ключ доступен до закрытия или обновления вкладки."
+          : "Шифрованный обмен доступен только при открытии SAVOR в защищённом контексте.",
+      ),
+      create,
+      key,
+      copy,
+      pickerLabel,
+      clear,
+      status,
+      output,
+    );
+    const security = element("details", null, { className: "local-security" });
+    security.append(
+      element("summary", "Безопасность"),
+      element(
+        "p",
+        "Обмен содержит только список закупки, бюджет и регион. Отмена удаляет ключ из вкладки. Для остановки обработки на ПК используйте локальную команду lockdown.",
+      ),
+    );
+    $("personal").append(panel, security);
+  }
+
   function refresh() {
     renderHome();
     renderBasket();
@@ -2436,6 +2608,7 @@
   );
   installShopping();
   setupBackup();
+  setupLocalSync();
   $("personal").append(
     section(
       "Данные",
