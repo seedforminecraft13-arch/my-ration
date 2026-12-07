@@ -110,6 +110,21 @@ async function testBrowser(name, url) {
         .count(),
       0,
     );
+    assert.equal(await page.locator("#legacy-archive > details").count(), 2);
+    assert.equal(
+      await page
+        .locator("#menu")
+        .getByText("Четырёхнедельный план версии 7.1")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .locator("#shopping")
+        .getByText("Четырёхнедельный план версии 7.1")
+        .count(),
+      0,
+    );
     assert.deepEqual(await page.locator(".bottom small").allTextContents(), [
       "Главная",
       "Кухня",
@@ -161,6 +176,13 @@ async function testBrowser(name, url) {
       .locator(".compact-calendar button")
       .first()
       .getAttribute("data-day");
+    const secondDate = page.locator(".compact-calendar button").nth(1);
+    await secondDate.click();
+    assert.equal(
+      await page.evaluate(() => RationUI.selectedPlanDate()),
+      await secondDate.getAttribute("data-day"),
+    );
+    await page.locator(".compact-calendar button").first().click();
     await page.getByRole("button", { name: "Следующий период" }).click();
     assert.notEqual(
       await page
@@ -615,7 +637,7 @@ async function testBrowser(name, url) {
     assert.deepEqual(errors, []);
     console.log(
       name +
-        " · iPhone 13 layout, migration, recipes, calendar, prices, offline OCR, deduplication, restore, cache update, physical stores",
+        " · 402 × 874 viewport, migration, recipes, calendar, prices, offline OCR, deduplication, restore, cache update, physical stores",
     );
   } finally {
     await browser.close();
