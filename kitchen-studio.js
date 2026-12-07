@@ -210,6 +210,7 @@
     recipes[0],
     "Рецепт Kitchen Studio",
   );
+  pickerRecipe.dataset.recipePicker = "";
   const portions = element("input", null, {
     type: "number",
     min: 1,
@@ -451,12 +452,19 @@
   );
   const queuePanel = element("details", null, { className: "studio-queue" });
   queuePanel.append(element("summary", "Очередь готовки"), queue, cookQueue);
-  studio.append(
-    hero,
+  const studioOptions = element("details", null, {
+    className: "studio-options",
+  });
+  studioOptions.append(
+    element("summary", "Настройки готовки"),
+    portionLabel,
     studioFullscreen,
     lockLabel,
+  );
+  studio.append(
+    hero,
     pickerRecipe,
-    portionLabel,
+    studioOptions,
     planned,
     timerPanel,
     queuePanel,

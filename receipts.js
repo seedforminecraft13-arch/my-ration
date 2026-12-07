@@ -218,8 +218,16 @@
       field.append(remember);
       disclosure.append(field);
     }
+    const classified = element("p", null, {
+      className: "muted receipt-classified",
+    });
     const update = () => {
-      amountLabel.hidden = !products[product.value];
+      const matched = products[product.value];
+      classified.hidden = !matched;
+      classified.textContent = matched
+        ? RationUI.productCategory(product.value)
+        : "";
+      amountLabel.hidden = !matched;
       stockAmount.required = !!products[product.value];
       const pack =
         originalName && products[product.value]
@@ -245,6 +253,7 @@
       label("Сумма строки, ₽", total),
       lineCheck,
       label("Сопоставить с запасами", product),
+      classified,
       amountLabel,
       remove,
     );
@@ -392,27 +401,65 @@
     }
   };
 
-  async function preparePhoto(source, angle = 0) {
+  const photoCrops = [];
+  const cropSides = [
+    ["top", "Сверху"],
+    ["right", "Справа"],
+    ["bottom", "Снизу"],
+    ["left", "Слева"],
+  ];
+  const cropPanel = element("details", null, { className: "receipt-crop" });
+  cropPanel.append(element("summary", "Обрезать края фото"));
+  const cropInputs = cropSides.map(([side, title]) => {
+    const field = element("input", null, {
+      type: "range",
+      min: 0,
+      max: 40,
+      value: 0,
+    });
+    field.oninput = () => {
+      if (!photoUrls.length || recognizing) return;
+      photoCrops[photoIndex] = {
+        ...photoCrops[photoIndex],
+        [side]: Number(field.value),
+      };
+      paintCrop();
+    };
+    cropPanel.append(label(title, field));
+    return field;
+  });
+  function paintCrop() {
+    const crop = photoCrops[photoIndex] || {};
+    const values = cropSides.map(([side], index) => {
+      const value = crop[side] || 0;
+      cropInputs[index].value = value;
+      return value + "%";
+    });
+    preview.style.clipPath = "inset(" + values.join(" ") + ")";
+  }
+
+  async function preparePhoto(source, angle = 0, crop = {}) {
     const image = new Image();
     image.src = source;
     await image.decode();
-    const scale = Math.min(
-      2,
-      2300 / Math.max(image.naturalWidth, image.naturalHeight),
+    const x = Math.floor((image.naturalWidth * (crop.left || 0)) / 100);
+    const y = Math.floor((image.naturalHeight * (crop.top || 0)) / 100);
+    const width = Math.max(
+      1,
+      image.naturalWidth -
+        x -
+        Math.floor((image.naturalWidth * (crop.right || 0)) / 100),
     );
+    const height = Math.max(
+      1,
+      image.naturalHeight -
+        y -
+        Math.floor((image.naturalHeight * (crop.bottom || 0)) / 100),
+    );
+    const scale = Math.min(2, 2300 / Math.max(width, height));
     const canvas = element("canvas", null, {
-      width: Math.max(
-        1,
-        Math.floor(
-          (angle % 180 ? image.naturalHeight : image.naturalWidth) * scale,
-        ),
-      ),
-      height: Math.max(
-        1,
-        Math.floor(
-          (angle % 180 ? image.naturalWidth : image.naturalHeight) * scale,
-        ),
-      ),
+      width: Math.max(1, Math.floor((angle % 180 ? height : width) * scale)),
+      height: Math.max(1, Math.floor((angle % 180 ? width : height) * scale)),
     });
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.fillStyle = "white";
@@ -423,7 +470,7 @@
     const swap = angle % 180 !== 0;
     const w = swap ? canvas.height : canvas.width,
       h = swap ? canvas.width : canvas.height;
-    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.drawImage(image, x, y, width, height, -w / 2, -h / 2, w, h);
     ctx.restore();
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const histogram = new Uint32Array(256);
@@ -490,7 +537,11 @@
     ocrConfidence = null;
     run.disabled = true;
     const token = generation;
-    const sources = [...photoUrls];
+    const sources = photoUrls.map((source, index) => [
+      source,
+      rotations[index],
+      photoCrops[index],
+    ]);
     let worker;
     try {
       status.textContent = "Загрузка локального модуля…";
@@ -510,8 +561,8 @@
       });
       const texts = [];
       const confidences = [];
-      for (const [index, source] of sources.entries()) {
-        const canvas = await preparePhoto(source, rotations[index]);
+      for (const [source, angle, crop] of sources) {
+        const canvas = await preparePhoto(source, angle, crop);
         await worker.setParameters({ tessedit_pageseg_mode: "6" });
         let { data } = await worker.recognize(canvas);
         if (token !== generation) return;
@@ -573,6 +624,8 @@
     photoFiles = files;
     photoUrls = files.map((file) => URL.createObjectURL(file));
     rotations = files.map(() => 0);
+    photoCrops.length = 0;
+    photoCrops.length = files.length;
     photoIndex = 0;
     photoUrl = photoUrls[0];
     displayPhoto();
@@ -648,6 +701,8 @@
     if (photoUrls.length) preview.src = photoUrls[photoIndex];
     else preview.removeAttribute("src");
     preview.style.rotate = (rotations[photoIndex] || 0) + "deg";
+    cropPanel.hidden = !photoUrls.length;
+    paintCrop();
     counter.textContent = photoUrls.length
       ? `Фото ${photoIndex + 1} из ${photoUrls.length}`
       : "";
@@ -670,6 +725,7 @@
       photoUrls.splice(photoIndex, 1);
       photoFiles.splice(photoIndex, 1);
       rotations.splice(photoIndex, 1);
+      photoCrops.splice(photoIndex, 1);
       photoIndex = Math.max(0, Math.min(photoIndex, photoUrls.length - 1));
       photoUrl = photoUrls[0] || "";
       photoHash = "";
@@ -749,6 +805,7 @@
   alternatives.append(
     element("summary", "Другие способы"),
     filesLabel(electronic, "Электронный чек JSON или TXT"),
+    cropPanel,
     run,
     qr,
   );

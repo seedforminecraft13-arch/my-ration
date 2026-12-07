@@ -302,3 +302,20 @@ test("confirmed prices exclude unverified delivery and city catalogs", () => {
     ["retail"],
   );
 });
+
+test("keeping the exact ingredient rejects cross-product offers but permits other brands", () => {
+  const request = [{ id: "1", quantity: 1 }];
+  const alternative = { ...offer("Дикси", "2", 7), substitutes: { 1: 1 } };
+  const same = { ...offer("Дикси", "1", 42), brand: "Другой бренд" };
+  const settings = {
+    ...state,
+    alternatives: true,
+    productPreferences: { 1: { exactProduct: true } },
+  };
+  assert.equal(M.quote(request, [alternative, same], true, settings).total, 42);
+  assert.equal(
+    M.exactQuote(request, [alternative, same], settings).recommendation.total,
+    42,
+  );
+  assert.equal(M.quote(request, [alternative], true, settings).total, null);
+});

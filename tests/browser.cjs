@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.15";
+let revision = "9.1.17";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.15", revision);
+      bytes = bytes.toString().replace("9.1.17", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.15";
+  revision = "9.1.17";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -208,6 +208,7 @@ async function testBrowser(name, url) {
     await sheet
       .getByRole("button", { name: "Рис с индейкой", exact: true })
       .click();
+    await sheet.getByRole("button", { name: "Подтвердить выбор" }).click();
     await sheet.waitFor({ state: "hidden" });
     await page.locator('.bottom a[href="#home"]').click();
     assert.match(
@@ -288,6 +289,27 @@ async function testBrowser(name, url) {
     await page.reload();
     await page.locator("#receiptPhoto").setInputFiles(file);
     await page.getByText(/Найдено строк: 1/).waitFor({ timeout: 45000 });
+    await page.locator(".receipt-alternatives > summary").click();
+    await page.locator(".receipt-crop > summary").click();
+    await page.getByRole("slider", { name: "Справа" }).fill("8");
+    assert.equal(
+      await page
+        .locator("#receiptPreview")
+        .evaluate((photo) => photo.style.clipPath),
+      "inset(0% 8% 0% 0%)",
+    );
+    await page.getByRole("button", { name: "Повторить распознавание" }).click();
+    await page
+      .getByRole("button", { name: "Повторить распознавание" })
+      .waitFor();
+    await page.waitForFunction(
+      () =>
+        !document
+          .querySelector(".receipt-capture")
+          .classList.contains("is-scanning"),
+    );
+    await page.getByText(/Найдено строк: 1/).waitFor({ timeout: 45000 });
+
     assert.match(
       await page.getByLabel("Название", { exact: true }).inputValue(),
       /Молоко/i,
@@ -367,7 +389,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.16";
+    revision = "9.1.18";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -387,8 +409,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.16") &&
-            !keys.includes("my-ration-titanium-9.1.15"),
+            keys.includes("my-ration-titanium-9.1.18") &&
+            !keys.includes("my-ration-titanium-9.1.17"),
         ),
     );
     await page.waitForLoadState();

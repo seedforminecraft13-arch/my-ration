@@ -669,3 +669,132 @@ select.savor-native-select {
 .diary-period summary {
   min-height: 44px;
 }
+
+/* Common sheet with a distinct recipe presentation. */
+.savor-sheet {
+  bottom: var(--sheet-inset, 0px);
+  border: 0;
+  background: #151517;
+  color: #f2f2f4;
+}
+:root[data-theme="light"] .savor-sheet {
+  background: var(--panel);
+  color: var(--text);
+}
+.savor-sheet.savor-meal-sheet .savor-sheet-panel {
+  height: min(74dvh, calc(var(--sheet-height, 100dvh) - 12px));
+  padding-top: 0;
+}
+.savor-sheet-header .savor-sheet-close {
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  font-size: 1.65rem;
+  color: inherit;
+}
+.savor-sheet input[type="search"] {
+  font-size: 16px;
+}
+.savor-sheet-options button {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  color: inherit;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.savor-sheet-options button[aria-pressed="true"]::after {
+  margin-inline-start: auto;
+  color: var(--titanium);
+}
+.savor-sheet-options .savor-meal-row button {
+  padding: 8px 0;
+  min-height: 65px;
+}
+.savor-meal-row .savor-meal-thumb {
+  width: 65px;
+  height: 48px;
+  margin: 0;
+  flex: none;
+  border-radius: 7px;
+}
+.savor-meal-row .savor-meal-placeholder {
+  background: var(--surface) url("icons/cooking-pot.svg") center / 20px
+    no-repeat;
+}
+:root:not([data-theme="light"]) .savor-meal-placeholder {
+  filter: grayscale(1) brightness(1.35);
+}
+.savor-meal-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.savor-meal-copy strong {
+  overflow-wrap: anywhere;
+}
+.savor-meal-copy small,
+.savor-option-caption {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.savor-option-caption {
+  padding: 10px 0 2px;
+}
+.savor-sheet-footer:not([hidden]) {
+  display: grid;
+  padding-top: 8px;
+}
+.savor-sheet-footer button {
+  margin: 0;
+  min-height: 44px;
+}
+.savor-sheet-exit::backdrop {
+  opacity: 0;
+  transition: opacity 180ms;
+}
+@keyframes savor-sheet-enter {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.studio-options,
+.market-price-files,
+.receipt-crop {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.receipt-crop label {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .savor-meal-row button[aria-pressed="true"] .savor-meal-thumb {
+    animation: savor-confirm 220ms var(--motion-ease);
+  }
+  .studio-options[open] > :not(summary),
+  .market-price-files[open] > :not(summary) {
+    animation: savor-content-enter var(--motion-page) var(--motion-ease);
+  }
+}
+@keyframes savor-confirm {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1);
+  }
+}

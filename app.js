@@ -106,6 +106,7 @@
   window.RationUI = {
     $,
     products,
+    productCategory: (id) => basketCategory.get(String(id)) || "Прочее",
     element,
     picker,
     button,
@@ -259,6 +260,8 @@
             .map((value) => [value, value]),
         ];
         const select = picker(options, name, label + " " + dateLabel(day));
+        select.dataset.recipePicker = "";
+        select.dataset.portions = portion;
         select.onchange = () => {
           const next = R.features();
           const previous = next.plan[day] || {};
@@ -1116,14 +1119,19 @@
       label.append(field);
       return { key, list, field, label };
     });
+    const exactProduct = element("input", null, { type: "checkbox" });
+    const exactLabel = element("label", "Запретить замену на другой продукт");
+    exactLabel.prepend(exactProduct);
     const read = () => {
       const prefs = R.features().productPreferences?.[product.value] || {};
+      exactProduct.checked = prefs.exactProduct === true;
       for (const { key, list, field } of fields)
         field.value = list ? (prefs[key] || []).join(", ") : prefs[key] || "";
     };
     product.onchange = read;
     form.append(
       product,
+      exactLabel,
       ...fields.map(({ label }) => label),
       element("button", "Сохранить правила продукта", { type: "submit" }),
     );
@@ -1139,6 +1147,7 @@
           return value.length ? [[key, value]] : [];
         }),
       );
+      if (exactProduct.checked) rule.exactProduct = true;
       if (Object.keys(rule).length) preferences[product.value] = rule;
       else delete preferences[product.value];
       R.saveFeatures({ ...state, productPreferences: preferences });
@@ -2213,6 +2222,14 @@
       sources,
     );
     display.className = "market-hero";
+    const priceFiles = element("details", null, {
+      className: "market-price-files",
+    });
+    priceFiles.append(
+      element("summary", "Файлы цен"),
+      importLabel,
+      exportSchema,
+    );
     $("shopping8").append(display);
     $("shopping8").append(
       section(
@@ -2229,8 +2246,7 @@
         element("fieldset", null, { id: "marketPromos", hidden: true }),
         element("div", null, { id: "marketRecommendation", role: "status" }),
         element("div", null, { id: "storeResults" }),
-        importLabel,
-        exportSchema,
+        priceFiles,
         element("details", null, { id: "marketHistory" }),
         element("section", null, { id: "marketAnalytics" }),
       ),

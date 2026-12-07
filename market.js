@@ -178,8 +178,12 @@
 
   function lineOffer(item, row, state) {
     const substitute = row.productId !== item.id;
-    if (substitute && row.substitutes?.[item.id] == null) return null;
     const prefs = state.productPreferences?.[item.id] || {};
+    if (
+      substitute &&
+      (prefs.exactProduct === true || row.substitutes?.[item.id] == null)
+    )
+      return null;
     const brand = R.normalize(row.brand || "");
     const variant = R.normalize(row.variant || "");
     const allowed = prefs.allowedVariants || [];
