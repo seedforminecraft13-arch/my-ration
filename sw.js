@@ -1,4 +1,4 @@
-const CACHE = "my-ration-titanium-9.1.20";
+const CACHE = "my-ration-titanium-9.1.21";
 const ROOT = new URL("./", self.location);
 const SHELL = [
   "index.html",
@@ -42,8 +42,13 @@ const SHELL = [
   "savor-controls.js",
   "categories.webp",
   "manifest.webmanifest",
-  "icon-192.png",
-  "icon-512.png",
+  "assets/brand/savor-apple-touch-180.png",
+  "assets/brand/savor-favicon.png",
+  "assets/brand/savor-icon-1024.png",
+  "assets/brand/savor-icon-192.png",
+  "assets/brand/savor-icon-512.png",
+  "assets/brand/savor-maskable-192.png",
+  "assets/brand/savor-maskable-512.png",
   "dishes.webp",
   "prices.json",
   "icons/calendar-days.svg",
