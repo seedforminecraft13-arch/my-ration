@@ -12,6 +12,20 @@
         return [input.id.slice(1), { input, name, unit }];
       }),
   );
+  const basketGroups = [
+    ["Молочные продукты", [6, 10, 11, 38, 41]],
+    ["Мясо и птица", [0, 1, 3, 4, 12, 28, 35, 37, 40]],
+    ["Овощи и фрукты", [19, 22, 29, 30, 31, 32, 39]],
+    ["Крупы и макароны", [7, 8, 13, 14, 15, 21, 34, 36]],
+    ["Хлеб и выпечка", [23, 26, 27]],
+    ["Сладости", [18, 24, 25, 42]],
+  ];
+  const basketCategory = new Map(
+    basketGroups.flatMap(([label, ids]) =>
+      ids.map((id) => [String(id), label]),
+    ),
+  );
+
   const money = (amount) =>
     amount.toLocaleString("ru-RU", { style: "currency", currency: "RUB" });
   const dateLabel = (day) =>
@@ -58,6 +72,8 @@
   let livePrices = [];
   let priceStatus = "Загрузка каталога…";
   let period = "week";
+  let selectedPlanDay;
+  const dayRenderers = new WeakMap();
 
   function element(tag, text, attrs = {}) {
     const node = document.createElement(tag);
@@ -167,33 +183,49 @@
           ).getDate();
     const start = period === "week" ? base : base.slice(0, 7) + "-01";
     const stockView = R.stockView();
-    const rail = element("nav", null, { className: "week-rail" });
+    const previousRail = grid.previousElementSibling;
+    if (previousRail?.classList.contains("week-rail")) previousRail.remove();
+    const rail = element("nav", null, {
+      className: "week-rail compact-calendar",
+    });
     rail.setAttribute("aria-label", "Дни плана");
     grid.before(rail);
     if (
-      grid.previousElementSibling?.previousElementSibling?.classList.contains(
-        "week-rail",
-      )
+      !selectedPlanDay ||
+      selectedPlanDay < start ||
+      selectedPlanDay >= R.addDays(start, count)
     )
-      grid.previousElementSibling.previousElementSibling.remove();
+      selectedPlanDay = start;
+    const weekday = new Intl.DateTimeFormat("ru", {
+      weekday: "short",
+      timeZone: "UTC",
+    });
     for (let i = 0; i < count; i++) {
       const day = R.addDays(start, i);
       const plan = datePlan(day, state);
       const card = element("div", null, { className: "plan-day" });
       card.dataset.day = day;
-      const jump = button(dateLabel(day), () => {
-        for (const item of rail.children) item.removeAttribute("aria-current");
-        jump.setAttribute("aria-current", "date");
-        card.scrollIntoView({
-          block: "nearest",
-          inline: "start",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        });
-      });
-      if (i === 0) jump.setAttribute("aria-current", "date");
+      const jump = button(null, () => focusDay(day));
+      jump.dataset.day = day;
+      jump.setAttribute(
+        "aria-label",
+        dateLabel(day) + (day === today ? ", сегодня" : ""),
+      );
+      jump.classList.toggle("calendar-today", day === today);
+      if (Object.hasOwn(state.plan, day))
+        jump.classList.add("calendar-planned");
+      jump.append(
+        element("span", weekday.format(new Date(day + "T12:00:00Z"))),
+        element("strong", String(Number(day.slice(8)))),
+      );
       rail.append(jump);
+      dayRenderers.set(card, () => renderDay(card, day, plan));
+      grid.append(card);
+    }
+    grid.classList.add("selected-day-grid");
+    focusDay(selectedPlanDay);
+
+    function renderDay(card, day, plan) {
       card.append(element("h3", dateLabel(day)));
       let total = 0;
       for (const [slot, label] of RationPlanner.slots) {
@@ -234,8 +266,15 @@
           displayPlan();
           focusDay(day);
         };
-        const field = element("label", label, { className: "plan-field" });
-        field.append(select);
+        const field = element("div", null, { className: "plan-field" });
+        const caption = [label, state.preferences.times?.[slot]]
+          .filter(Boolean)
+          .join(" · ");
+        field.append(element("small", caption));
+        if (!name) {
+          select.dataset.emptyLabel = "Добавить блюдо";
+          field.append(select);
+        }
         if (name) {
           const record = RationLibrary.records[name];
           const ready = plan.reheat?.[slot];
@@ -246,8 +285,9 @@
           paintDish(photo, name);
           selected.append(
             photo,
+            recipeLink(name),
             element(
-              "p",
+              "small",
               [
                 record?.minutes && record.minutes + " мин",
                 kcal && Math.round(kcal * portion) + " ккал",
@@ -265,9 +305,14 @@
           );
           field.append(selected);
         }
-        const actions = element("details", null, { className: "meal-actions" });
-        actions.append(element("summary", "Действия · " + label));
+        const actions = element("details", null, {
+          className: "meal-actions",
+        });
         if (name) {
+          actions.append(element("summary", "Действия · " + label));
+          select.dataset.emptyLabel = "Заменить блюдо";
+          select.dataset.actionLabel = "Заменить · " + label;
+          actions.append(select);
           const locked = state.planLocks?.[day]?.[slot];
           const toggle = button(locked ? "Открепить" : "Закрепить", () => {
             const next = R.features();
@@ -321,7 +366,10 @@
             next.plan[date.value] = {
               ...next.plan[date.value],
               [slot]: name,
-              generated: { ...next.plan[date.value]?.generated, [slot]: false },
+              generated: {
+                ...next.plan[date.value]?.generated,
+                [slot]: false,
+              },
               portionOverrides: {
                 ...next.plan[date.value]?.portionOverrides,
                 [slot]: portion,
@@ -414,7 +462,8 @@
           eat.disabled = !!logged || day > R.date();
           actions.append(toggle, fav, portions, date, move, studio, eat);
         }
-        card.append(field, actions);
+        card.append(field);
+        if (name) card.append(actions);
       }
       card.prepend(
         element(
@@ -425,17 +474,23 @@
           { className: "day-total" },
         ),
       );
-      grid.append(card);
     }
-    grid.classList.toggle("week-grid", period === "week");
   }
 
   function focusDay(day) {
-    const card = $("planGrid").querySelector('[data-day="' + day + '"]');
-    if (card && period === "week") {
-      const grid = $("planGrid");
-      grid.scrollLeft +=
-        card.getBoundingClientRect().left - grid.getBoundingClientRect().left;
+    const grid = $("planGrid");
+    const target = grid.querySelector('[data-day="' + day + '"]');
+    if (!target) return;
+    const render = dayRenderers.get(target);
+    if (render) {
+      render();
+      dayRenderers.delete(target);
+    }
+    selectedPlanDay = day;
+    for (const card of grid.children) card.hidden = card.dataset.day !== day;
+    for (const item of grid.previousElementSibling.children) {
+      if (item.dataset.day === day) item.setAttribute("aria-current", "date");
+      else item.removeAttribute("aria-current");
     }
   }
 
@@ -1170,18 +1225,34 @@
       state.portions +
       " · готовые порции учтены на сегодня";
     const list = $("basketItems");
-    list.replaceChildren(
-      ...basket.map(({ id, quantity }) =>
+    list.replaceChildren();
+    const groups = new Map();
+    const basketOfferDetails = new Map();
+    for (const { id, quantity } of basket) {
+      const group = basketCategory.get(id) || "Прочее";
+      if (!groups.has(group)) groups.set(group, []);
+      const name = id === "23" ? "Хлеб для сэндвичей" : products[id].name;
+      const row = element("li", null, { className: "basket-product" });
+      const detail = element("small");
+      row.append(
+        element("strong", name),
         element(
-          "li",
-          products[id].name +
-            " · " +
-            quantity.toLocaleString("ru-RU") +
-            " " +
-            products[id].unit,
+          "span",
+          quantity.toLocaleString("ru-RU") + " " + products[id].unit,
         ),
-      ),
-    );
+        detail,
+      );
+      basketOfferDetails.set(id, detail);
+      groups.get(group).push(row);
+    }
+    for (const group of [...basketGroups.map(([name]) => name), "Прочее"]) {
+      if (!groups.has(group)) continue;
+      const entry = element("li", null, { className: "basket-category" });
+      const rows = element("ul");
+      rows.append(...groups.get(group));
+      entry.append(element("h3", group), rows);
+      list.append(entry);
+    }
     if (!basket.length)
       list.append(
         element("li", "По выбранному меню докупать ничего не нужно."),
@@ -1283,6 +1354,33 @@
     );
     const result = M.optimize(basket, confirmed, state);
     const recommendation = result.recommendation;
+    const linesByProduct = new Map();
+    for (const row of recommendation?.rows || []) {
+      if (!linesByProduct.has(row.id)) linesByProduct.set(row.id, []);
+      const orderKey = M.pointKey(row.price);
+      const done =
+        state.marketBought?.[[today, orderKey, row.id, row.packs].join("|")];
+      const unit = products[row.price.productId]?.unit;
+      const format = unit
+        ? " × " + row.price.packQuantity.toLocaleString("ru-RU") + " " + unit
+        : " уп.";
+      linesByProduct
+        .get(row.id)
+        .push(
+          row.packs +
+            format +
+            " · " +
+            money(row.price.price * row.packs) +
+            " · " +
+            row.price.shop +
+            (done ? " · куплено" : ""),
+        );
+    }
+    for (const [id, lines] of linesByProduct) {
+      if (basketOfferDetails.has(id))
+        basketOfferDetails.get(id).textContent = lines.join(" / ");
+    }
+
     const strategies = [
       ["savings", "Максимальная экономия"],
       ["balance", "Баланс"],
@@ -2110,9 +2208,16 @@
     value: R.date(),
     id: "planDate",
   });
-  planDate.onchange = displayPlan;
-  const dateField = element("label", "Начало недели или месяц");
+  planDate.onchange = () => {
+    selectedPlanDay = planDate.value;
+    displayPlan();
+  };
+  const dateField = element("label", "Перейти к дате");
   dateField.append(planDate);
+  const dateOptions = element("details", null, {
+    className: "plan-date-options",
+  });
+  dateOptions.append(element("summary", "Выбрать дату"), dateField);
   const week = button("Неделя", () => selectPeriod("week"));
   const month = button("Месяц", () => selectPeriod("month"));
   function selectPeriod(value) {
@@ -2121,15 +2226,60 @@
     month.setAttribute("aria-pressed", String(value === "month"));
     displayPlan();
   }
-  $("menu8").append(
-    section(
-      "Календарь",
-      week,
-      month,
-      dateField,
-      element("div", null, { id: "planGrid" }),
-    ),
+  function shiftPeriod(direction) {
+    const base = planDate.value || R.date();
+    if (period === "week") planDate.value = R.addDays(base, direction * 7);
+    else {
+      const date = new Date(base.slice(0, 7) + "-01T12:00:00Z");
+      date.setUTCMonth(date.getUTCMonth() + direction);
+      planDate.value = date.toISOString().slice(0, 10);
+    }
+    planDate.onchange();
+  }
+  const calendarControls = element("div", null, {
+    className: "calendar-controls",
+  });
+  const previous = button("‹", () => shiftPeriod(-1));
+  const next = button("›", () => shiftPeriod(1));
+  previous.setAttribute("aria-label", "Предыдущий период");
+  next.setAttribute("aria-label", "Следующий период");
+  const periods = element("div", null, { className: "segments" });
+  periods.append(week, month);
+  calendarControls.append(previous, periods, next);
+  const calendar = section(
+    "Календарь",
+    calendarControls,
+    dateOptions,
+    element("div", null, { id: "planGrid" }),
   );
+  let gesture;
+  calendar.addEventListener(
+    "touchstart",
+    ({ target, changedTouches: [touch] }) => {
+      gesture = target.closest(".compact-calendar") ? touch : undefined;
+    },
+    { passive: true },
+  );
+  calendar.addEventListener(
+    "touchend",
+    ({ changedTouches: [touch] }) => {
+      if (!gesture) return;
+      const dx = touch.clientX - gesture.clientX;
+      const dy = touch.clientY - gesture.clientY;
+      gesture = undefined;
+      if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.5)
+        shiftPeriod(dx < 0 ? 1 : -1);
+    },
+    { passive: true },
+  );
+  calendar.addEventListener(
+    "touchcancel",
+    () => {
+      gesture = undefined;
+    },
+    { passive: true },
+  );
+  $("menu8").append(calendar);
   selectPeriod("week");
 
   const filters = element("div", null, { id: "recipesFilter" });

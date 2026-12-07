@@ -125,6 +125,8 @@ test("SAVOR receipt review preserves brands and fat, and normalizes known grocer
   assert.equal(R.receiptPackQuantity("Манная крупа 800 г", "г", 2), 1600);
   assert.equal(R.receiptPackQuantity("Молоко 2,5% 930 мл", "л", 2), 1.86);
   assert.equal(R.receiptPackQuantity("Молоко 930 мл", "г", 1), null);
+  assert.equal(R.receiptPackQuantity("Молоко 1 л", "стак.", 2), 8);
+  assert.equal(R.receiptPackQuantity("Мука 1 кг", "стак.", 1), null);
   assert.equal(R.receiptPackQuantity("Сыр плавленый HOCHLAND", "г", 1), null);
   assert.equal(R.receiptPackQuantity("Молоко 930 мл", "л", 0.8, "л"), null);
 });

@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.13";
+let revision = "9.1.14";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.13", revision);
+      bytes = bytes.toString().replace("9.1.14", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.13";
+  revision = "9.1.14";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -87,7 +87,11 @@ async function testBrowser(name, url) {
       : {},
   );
   const { defaultBrowserType, ...mobile } = devices["iPhone 13"];
-  const context = await browser.newContext(mobile);
+  const context = await browser.newContext({
+    ...mobile,
+    viewport: { width: 402, height: 874 },
+    screen: { width: 402, height: 874 },
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
@@ -146,24 +150,43 @@ async function testBrowser(name, url) {
     );
 
     await page.locator('.bottom a[href="#menu"]').click();
-    assert.equal(await page.locator(".plan-day").count(), 7);
+    assert.equal(await page.locator(".compact-calendar button").count(), 7);
+    assert.equal(await page.locator(".plan-day:visible").count(), 1);
     assert.ok(
       await page
-        .locator("#planGrid")
-        .evaluate(
-          (grid) =>
-            grid.firstElementChild.clientWidth > grid.clientWidth * 0.9 &&
-            grid.scrollWidth > grid.clientWidth,
-        ),
+        .locator(".compact-calendar")
+        .evaluate((rail) => rail.scrollWidth <= rail.clientWidth),
     );
-
+    const first = await page
+      .locator(".compact-calendar button")
+      .first()
+      .getAttribute("data-day");
+    await page.getByRole("button", { name: "Следующий период" }).click();
+    assert.notEqual(
+      await page
+        .locator(".compact-calendar button")
+        .first()
+        .getAttribute("data-day"),
+      first,
+    );
+    await page.getByRole("button", { name: "Предыдущий период" }).click();
     await page.getByRole("button", { name: "Месяц", exact: true }).click();
-    assert.ok((await page.locator(".plan-day").count()) >= 28);
+    assert.ok((await page.locator(".compact-calendar button").count()) >= 28);
     await page.getByRole("button", { name: "Неделя", exact: true }).click();
     await page
-      .locator(".plan-day select")
-      .nth(2)
-      .selectOption("Рис с индейкой");
+      .locator(".plan-day:visible")
+      .getByText("Действия · Ужин", { exact: true })
+      .click();
+    await page
+      .locator(".plan-day:visible")
+      .getByRole("button", { name: "Заменить · Ужин" })
+      .click();
+    const sheet = page.locator(".savor-sheet");
+    await sheet.getByRole("searchbox").fill("рис с индейкой");
+    await sheet
+      .getByRole("button", { name: "Рис с индейкой", exact: true })
+      .click();
+    await sheet.waitFor({ state: "hidden" });
     await page.locator('.bottom a[href="#home"]').click();
     assert.match(
       await page.locator("#todayplan").textContent(),
@@ -260,7 +283,9 @@ async function testBrowser(name, url) {
     if ((await line.getAttribute("open")) === null)
       await line.locator(":scope > summary").click();
     await page.getByLabel("Магазин", { exact: true }).fill("Дикси");
-    await page.getByLabel("Продукт холодильника").selectOption("6");
+    await page
+      .locator('select[aria-label="Продукт холодильника"]')
+      .selectOption("6");
     await page.getByLabel("Прибавить к остатку").fill("8");
     await Promise.all([
       page.waitForEvent("framenavigated", {
@@ -321,7 +346,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.14";
+    revision = "9.1.15";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -341,8 +366,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.14") &&
-            !keys.includes("my-ration-titanium-9.1.13"),
+            keys.includes("my-ration-titanium-9.1.15") &&
+            !keys.includes("my-ration-titanium-9.1.14"),
         ),
     );
     await page.waitForLoadState();
@@ -353,7 +378,9 @@ async function testBrowser(name, url) {
     await page.locator("#s15").fill("20");
     await page.locator("#s15").blur();
     await page.evaluate(() => (location.hash = "studio"));
-    await page.getByLabel("Рецепт Kitchen Studio").selectOption("Овсяная каша");
+    await page
+      .locator('select[aria-label="Рецепт Kitchen Studio"]')
+      .selectOption("Овсяная каша");
     await page
       .locator("#studio9")
       .getByRole("button", { name: "Завершить и списать", exact: true })
@@ -443,6 +470,7 @@ async function testBrowser(name, url) {
       });
       return canvas.toDataURL("image/png").split(",")[1];
     });
+    await page.locator(".inventory-intake > summary").click();
     await page.getByLabel("Штрихкод из фото").setInputFiles({
       name: "ean13.png",
       mimeType: "image/png",
@@ -471,7 +499,7 @@ async function testBrowser(name, url) {
     await page.evaluate(() => (location.hash = "waste"));
     await page.getByText(/выброшено: 1/).waitFor();
     await page.evaluate(() => (location.hash = "personal"));
-    await page.getByLabel("Тема", { exact: true }).selectOption("light");
+    await page.locator('select[aria-label="Тема"]').selectOption("light");
     await page
       .getByRole("button", { name: "Сохранить профиль", exact: true })
       .click();
@@ -693,7 +721,7 @@ async function testStoreLocator(page) {
   await view.getByRole("button", { name: "Район Внуково, Москва" }).click();
   await view.getByText("Район Внуково, Москва", { exact: true }).waitFor();
   await view.getByRole("button", { name: "Рассказовка", exact: true }).click();
-  await view.getByLabel("Радиус поиска").selectOption("1000");
+  await view.locator('select[aria-label="Радиус поиска"]').selectOption("1000");
   await page.evaluate(() => {
     sessionStorage.locatorFail = "1";
     localStorage.removeItem("ration-map-overpass");
@@ -709,7 +737,9 @@ async function testStoreLocator(page) {
   assert.equal(await requests(), 2);
 
   await view.getByText("Добавить магазин вручную", { exact: true }).click();
-  await view.getByLabel("Торговая сеть").selectOption("Магнит");
+  await view
+    .locator('select[aria-label="Торговая сеть"]')
+    .selectOption("Магнит");
   await view.getByLabel("Адрес магазина").fill("Тестовая точка");
   await view.getByLabel("Широта").fill("55.633");
   await view.getByLabel("Долгота").fill("37.334");

@@ -677,8 +677,10 @@
   }
   inputSearch.oninput = render;
   placeFilter.onchange = render;
+  const intake = element("details", null, { className: "inventory-intake" });
+  intake.append(element("summary", "Добавить продукты"), form, status);
   root.append(
-    group("Поступление", form, status),
+    intake,
     group(
       "Партии",
       label("Поиск по запасам", inputSearch),

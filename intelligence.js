@@ -136,7 +136,6 @@
       ["receipts", "Чек"],
       ["stock", "Поступление"],
       ["studio", "Готовка"],
-      ["plan", "Меню"],
     ],
     prefs.quick || ["receipts", "stock", "studio"],
   );
@@ -161,23 +160,44 @@
       fieldset("Карточки главного экрана", quick),
     ],
   ];
-  for (const [text, input] of [
-    ["Приёмов пищи", meals],
-    ["Порций на приём", portions],
-    ["Дней готовки в неделю", cooks],
-    ["Недельный бюджет, ₽", budget],
-    ["Максимальный бюджет, ₽", maxBudget],
-    ["Тема", theme],
-    ["Завтрак", times.breakfast],
-    ["Обед", times.lunch],
-    ["Ужин", times.dinner],
+  prefsForm.append(label("Тема", theme));
+  for (const [title, fields] of [
+    [
+      "Распорядок питания",
+      [
+        ["Приёмов пищи", meals],
+        ["Порций на приём", portions],
+        ["Дней готовки в неделю", cooks],
+        ["Завтрак", times.breakfast],
+        ["Обед", times.lunch],
+        ["Ужин", times.dinner],
+      ],
+    ],
+    [
+      "Бюджет",
+      [
+        ["Недельный бюджет, ₽", budget],
+        ["Максимальный бюджет, ₽", maxBudget],
+      ],
+    ],
   ])
-    prefsForm.append(label(text, input));
+    disclosures.unshift([
+      title,
+      ...fields.map(([name, input]) => label(name, input)),
+    ]);
   for (const [title, ...nodes] of disclosures) {
     const details = element("details");
     details.append(element("summary", title), ...nodes);
     prefsForm.append(details);
   }
+  prefsForm.addEventListener(
+    "invalid",
+    (event) => {
+      const group = event.target.closest("details");
+      if (group) group.open = true;
+    },
+    true,
+  );
   const choice = (entries) =>
     Object.fromEntries(
       Object.entries(entries).map(([id, row]) => [id, row.input.checked]),

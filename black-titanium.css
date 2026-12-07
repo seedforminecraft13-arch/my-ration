@@ -295,3 +295,251 @@
   height: 100%;
   margin: 0;
 }
+
+/* The native field retains HTML form semantics and programmatic selection. */
+select.savor-native-select {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
+}
+.savor-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.savor-select::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.savor-sheet-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.savor-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-width: 100%;
+  max-height: 85vh;
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  background: var(--panel);
+  color: var(--text);
+  overflow: hidden;
+}
+.savor-sheet[open] {
+  animation: savor-sheet-enter var(--motion-page) var(--motion-ease);
+}
+.savor-sheet::backdrop {
+  background: #000a;
+}
+.savor-search-sheet {
+  max-height: var(--sheet-height, 100dvh);
+}
+.savor-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  box-sizing: border-box;
+  padding: 0 14px max(12px, env(safe-area-inset-bottom));
+}
+.savor-search-sheet .savor-sheet-panel {
+  height: var(--sheet-height, 100dvh);
+  padding-top: env(safe-area-inset-top);
+}
+.savor-sheet-grip {
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.savor-sheet-grip::after {
+  content: "";
+  width: 34px;
+  height: 4px;
+  background: var(--muted);
+  border-radius: 4px;
+}
+.savor-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.savor-sheet-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.savor-sheet-options {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.savor-sheet-options button {
+  width: 100%;
+  text-align: start;
+  margin: 0;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  min-height: 44px;
+}
+.savor-sheet-options button[aria-pressed="true"]::after {
+  content: "✓";
+  float: inline-end;
+  margin-inline-start: 10px;
+}
+@keyframes savor-sheet-enter {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .savor-sheet[open] {
+    animation: none;
+  }
+}
+
+.calendar-controls {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  justify-items: center;
+  gap: 4px;
+}
+.calendar-controls > button {
+  min-width: 44px;
+  margin: 0;
+}
+.calendar-controls .segments {
+  justify-content: center;
+  gap: 0;
+}
+.calendar-controls .segments button {
+  margin: 0;
+  border-radius: 0;
+  padding-inline: 8px;
+}
+.calendar-controls .segments button:first-child {
+  border-radius: 12px 0 0 12px;
+}
+.calendar-controls .segments button:last-child {
+  border-radius: 0 12px 12px 0;
+}
+.week-rail.compact-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.compact-calendar button {
+  position: relative;
+  min-width: 0;
+  min-height: 52px;
+  display: grid;
+  gap: 1px;
+  place-content: center;
+  margin: 0;
+  padding: 2px;
+  font-size: 0.75rem;
+  border-radius: 9px;
+}
+.compact-calendar button strong {
+  font-size: 0.95rem;
+}
+.compact-calendar .calendar-today {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.compact-calendar .calendar-planned::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.selected-day-grid > [hidden] {
+  display: none !important;
+}
+.selected-day-grid .meal-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 9px 0;
+}
+.selected-day-grid .meal-thumbnail {
+  grid-row: span 2;
+}
+.selected-day-grid .meal-card a {
+  color: var(--text);
+  font-weight: 650;
+}
+.selected-day-grid .meal-card small {
+  color: var(--muted);
+}
+.selected-day-grid .meal-actions {
+  margin-top: 0;
+}
+.selected-day-grid .meal-card .category-photo {
+  background-image: none;
+  background-color: var(--surface);
+}
+#basketItems,
+.basket-category ul {
+  padding: 0;
+  list-style: none;
+}
+.basket-category h3 {
+  margin: 14px 0 3px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.basket-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.basket-product small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.basket-product small:empty {
+  display: none;
+}
+:root:not([data-theme="light"]) input[type="checkbox"],
+:root:not([data-theme="light"]) input[type="radio"] {
+  accent-color: #bfc3ca;
+  color-scheme: dark;
+}

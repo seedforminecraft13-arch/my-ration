@@ -402,6 +402,7 @@
       кг: ["mass", 1000],
       мл: ["volume", 1],
       л: ["volume", 1000],
+      "стак.": ["volume", 250],
     };
     const source = scales[label.toLowerCase()];
     const target = scales[unit];
