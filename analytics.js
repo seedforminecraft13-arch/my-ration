@@ -119,6 +119,19 @@
       ),
       "value",
     );
+    const spentLabel = money(spent);
+    if ($("homeSpent").textContent !== spentLabel)
+      $("homeSpent").textContent = spentLabel;
+    $("homeBalanceLabel").textContent =
+      spent > state.budget ? "Превышение" : "Осталось";
+    $("homeBalance").textContent = money(Math.abs(state.budget - spent));
+    const progress = $("homeBudgetProgress");
+    progress.max = Math.max(1, state.budget);
+    progress.value = Math.max(0, Math.min(spent, state.budget));
+    progress.setAttribute(
+      "aria-valuetext",
+      spentLabel + " из " + money(state.budget),
+    );
     const measured = foods.filter(
       (row) => row.kcal != null && Number.isFinite(Number(row.kcal)),
     );
@@ -414,7 +427,7 @@
     id: "homeNextShopping",
     className: "experience-kicker",
   });
-  $("homeBudget").closest("section")?.append(next);
+  $("basketDates").after(next);
   function paintNext() {
     const today = R.date(),
       from = new Date(today + "T12:00:00Z").getUTCDay(),

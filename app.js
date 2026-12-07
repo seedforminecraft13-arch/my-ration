@@ -465,16 +465,23 @@
     target.replaceChildren();
     for (const [slot, label] of RationPlanner.slots) {
       if (!plan[slot]) continue;
-      const row = element(
-        "span",
-        label +
-          (state.preferences.times?.[slot]
-            ? " " + state.preferences.times[slot]
-            : "") +
-          " · ",
-        { className: "meal" },
+      const name = plan[slot];
+      const row = recipeLink(name);
+      row.className = "today-meal";
+      const photo = element("span", null, {
+        className: "dish-photo meal-thumbnail",
+      });
+      paintDish(photo, name);
+      photo.setAttribute("aria-hidden", "true");
+      const time = state.preferences.times?.[slot];
+      const minutes = RationLibrary.records[name]?.minutes;
+      const details = element("span", null, { className: "today-meal-copy" });
+      details.append(
+        element("small", [label, time].filter(Boolean).join(" · ")),
+        element("strong", name),
       );
-      row.append(recipeLink(plan[slot]));
+      if (minutes) details.append(element("small", minutes + " мин"));
+      row.replaceChildren(photo, details);
       target.append(row);
     }
     if (!target.childNodes.length)
@@ -484,13 +491,6 @@
       $("homeBudget").textContent = money(state.budget);
     $("homeMaxBudget").textContent = money(state.maxBudget);
     $("budgetAmount").textContent = money(state.budget);
-    const photo =
-      RationLibrary.records[plan.dinner || plan.lunch || plan.breakfast]
-        ?.legacy ?? -1;
-    $("todayCard").style.setProperty(
-      "--dish-position",
-      photo < 0 ? "0 0" : `${(photo % 5) * 25}% ${Math.floor(photo / 5) * 50}%`,
-    );
     const ready = Object.entries(
       R.read("ration5-extra", {}).ready || {},
     ).filter(([, count]) => count > 0);
@@ -1005,30 +1005,36 @@
   }
 
   function marketAccounts() {
+    const accounts = element("div", null, { className: "market-accounts" });
+    const logos = element("div", null, { className: "market-account-logos" });
+    function paintLogos() {
+      for (const shop of R.shops) {
+        const mark = window.RationRetail?.badge(shop);
+        if (mark) logos.append(mark);
+      }
+    }
+    if (window.RationRetail) paintLogos();
+    else
+      document.addEventListener("DOMContentLoaded", paintLogos, { once: true });
     const details = element("details");
+    const statuses = element("ul");
+    for (const shop of R.shops)
+      statuses.append(element("li", shop + " · Подключение недоступно"));
     details.append(
-      element("summary", "Подключённые магазины"),
+      element("summary", "Управление подключениями"),
       element(
         "p",
-        "Персональные цены появятся после подключения разрешённой авторизации. Пароли и SMS-коды в SAVOR не вводятся.",
+        "Для персональных цен нужна разрешённая авторизация магазина. Пароли и SMS-коды в SAVOR не вводятся.",
       ),
+      statuses,
     );
-    for (const shop of R.shops) {
-      const line = element("p", shop + " · Подключение пока недоступно");
-      const mark = window.RationRetail?.inline(shop);
-      if (mark) line.prepend(mark);
-      else
-        document.addEventListener(
-          "DOMContentLoaded",
-          () => {
-            const loaded = window.RationRetail?.inline(shop);
-            if (loaded) line.prepend(loaded);
-          },
-          { once: true },
-        );
-      details.append(line);
-    }
-    return details;
+    accounts.append(
+      element("h3", "Магазины"),
+      element("p", "Подключено 0 из " + R.shops.length),
+      logos,
+      details,
+    );
+    return accounts;
   }
 
   function renderShoppingPlan(view, recommendation, today) {
@@ -1965,6 +1971,22 @@
       marketAccounts(),
       schedule,
     );
+    const sources = element("details", null, { id: "marketSources" });
+    sources.append(
+      element("summary", "Источники и обновление цен"),
+      element("p", null, { id: "marketUpdated", className: "muted" }),
+      element("p", "Адресный сбор цен пока недоступен."),
+      element("button", "Обновить цены", {
+        type: "button",
+        disabled: true,
+        title: "Нужен подключённый сервис адресного сбора цен",
+      }),
+      button("Загрузить опубликованный снимок", () => loadCatalog()),
+      element("a", "Знаки магазинов", {
+        href: "#retail",
+        className: "control-link",
+      }),
+    );
     const display = section(
       "Анализ закупки",
       zone,
@@ -1979,15 +2001,7 @@
         id: "marketCoverage",
         className: "market-coverage",
       }),
-      element("p", null, { id: "marketUpdated", className: "muted" }),
       buyMode,
-      element("button", "Обновить цены", {
-        type: "button",
-        disabled: true,
-        title: "Нужен подключённый сервис адресного сбора цен",
-      }),
-      element("p", "Адресный сбор цен пока недоступен."),
-      button("Загрузить опубликованный снимок", () => loadCatalog()),
       button("Настройки закупок", () => {
         settings.open = !settings.open;
         if (settings.open) settings.scrollIntoView({ block: "start" });
@@ -1996,10 +2010,7 @@
         href: "#stores",
         className: "control-link",
       }),
-      element("a", "Знаки магазинов", {
-        href: "#retail",
-        className: "control-link",
-      }),
+      sources,
     );
     display.className = "market-hero";
     $("shopping8").append(display);
@@ -2071,21 +2082,29 @@
     R.store.setItem("ration-start", R.date());
   const home = $("home");
   const todayCard = $("todayplan").closest("section");
-  todayCard.prepend(
-    element("p", null, { id: "homeDate", className: "eyebrow" }),
+  const dayHeading = element("div", null, { className: "day-heading" });
+  dayHeading.append(
+    element("p", null, { id: "homeDate" }),
+    element("h2", "Сегодня"),
   );
+  home.querySelector(".savor-heading").after(dayHeading);
   todayCard.id = "todayCard";
-  home
-    .querySelector("h1")
-    .after(
-      element("p", "Titanium Intelligence", { className: "refined-edition" }),
-      todayCard,
-    );
-  home.querySelector(".hero strong").id = "homeBudget";
+  todayCard.querySelector("h2").textContent = "Рацион дня";
+  home.querySelector(".titanium-budget").after(todayCard);
   todayCard.append(element("p", null, { id: "homeReady" }));
   home
     .querySelector(".tiles")
     .before(element("section", null, { id: "homeSuggestions" }));
+  const kitchenLinks = element("div", null, { className: "kitchen-links" });
+  for (const [label, href] of [
+    ["Рецепты", "#recipes"],
+    ["Режим готовки", "#studio"],
+    ["Моя техника", "#kitchen"],
+  ])
+    kitchenLinks.append(
+      element("a", label, { href, className: "control-link" }),
+    );
+  $("menu").querySelector("h1").after(kitchenLinks);
   const planDate = element("input", null, {
     type: "date",
     value: R.date(),
@@ -2146,7 +2165,18 @@
   const paintNav = () => {
     for (const link of document.querySelectorAll(".bottom a")) {
       const current =
-        location.hash === "#stores" ? "#shopping" : location.hash || "#home";
+        {
+          "#stores": "#shopping",
+          "#budget": "#shopping",
+          "#studio": "#menu",
+          "#recipes": "#menu",
+          "#kitchen": "#menu",
+          "#smart": "#stockpage",
+          "#waste": "#stockpage",
+          "#receipts": "#diary",
+        }[location.hash] ||
+        location.hash ||
+        "#home";
       if (link.hash === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }

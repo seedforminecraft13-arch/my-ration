@@ -151,7 +151,32 @@
   );
   const savedHeading = element("h2", "Сохранённые магазины");
   const shortcuts = element("div", null, { className: "locator-actions" });
+  const mapDialog = element("dialog", null, {
+    className: "locator-map-dialog",
+  });
+  mapDialog.setAttribute("aria-label", "Полноэкранная карта магазинов");
+  const mapAnchor = document.createComment("Место карты в списке");
+  const closeMap = button("Закрыть карту", () => mapDialog.close());
+  const openMap = button("Развернуть карту", () => {
+    mapBox.before(mapAnchor);
+    mapDialog.append(mapBox);
+    mapDialog.showModal();
+    requestAnimationFrame(() => map?.invalidateSize());
+  });
+  mapDialog.append(closeMap);
+  document.body.append(mapDialog);
+  mapDialog.addEventListener("close", () => {
+    mapAnchor.replaceWith(mapBox);
+    requestAnimationFrame(() => {
+      map?.invalidateSize();
+      if (location.hash === "#stores") openMap.focus();
+    });
+  });
+  addEventListener("hashchange", () => {
+    if (location.hash !== "#stores" && mapDialog.open) mapDialog.close();
+  });
   shortcuts.append(
+    openMap,
     background,
     button("Сохранённые", () =>
       savedHeading.scrollIntoView({ block: "start" }),

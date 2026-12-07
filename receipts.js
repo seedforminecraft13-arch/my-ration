@@ -88,9 +88,19 @@
     return matches.length === 1 ? matches[0][0] : "";
   }
 
+  const reviewFilter = element("input", null, { type: "checkbox" });
+  function filterReview() {
+    for (const row of rows.children)
+      row.hidden = reviewFilter.checked && !row.needsReview();
+  }
+  reviewFilter.addEventListener("change", filterReview);
+
   function addRow(item = {}, fromOCR = false, sourceShop = shop.value) {
     const row = element("fieldset", null, { className: "receipt-row" });
-    row.append(element("legend", "Позиция"));
+    const disclosure = element("details", null, { className: "receipt-line" });
+    const heading = element("summary");
+    disclosure.append(heading);
+    row.append(disclosure);
     const originalName = fromOCR ? item.name : "";
     const identityKey =
       originalName && sourceShop
@@ -207,7 +217,7 @@
         "Запомнить сопоставление для этого магазина",
       );
       field.append(remember);
-      row.append(field);
+      disclosure.append(field);
     }
     const update = () => {
       amountLabel.hidden = !products[product.value];
@@ -228,7 +238,7 @@
     };
     product.onchange = update;
     update();
-    row.append(
+    disclosure.append(
       label("Название", name),
       label("Количество в чеке", quantity),
       label("Единица из чека", measure),
@@ -245,9 +255,49 @@
         element("summary", "Как распознано"),
         element("p", originalName),
       );
-      row.append(original);
+      disclosure.append(original);
     }
+    row.needsReview = () =>
+      !name.value.trim() ||
+      !product.value ||
+      [...row.querySelectorAll("input, select")].some(
+        (field) => !field.validity.valid,
+      ) ||
+      (independentPrice &&
+        Math.abs(
+          Math.round(price.valueAsNumber * quantity.valueAsNumber * 100) -
+            Math.round(total.valueAsNumber * 100),
+        ) > 1);
+    function summarize() {
+      const match =
+        products[product.value]?.name ||
+        (product.value === "expense"
+          ? "Только расходы"
+          : "Проверьте сопоставление");
+      heading.textContent = [
+        name.value.trim() || "Новая позиция",
+        [quantity.value, measure.value].filter(Boolean).join(" "),
+        total.value === "" ? "" : money(Number(total.value)),
+        match,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    row.addEventListener("input", summarize);
+    row.addEventListener("change", summarize);
+    row.addEventListener(
+      "invalid",
+      () => {
+        reviewFilter.checked = false;
+        filterReview();
+        disclosure.open = true;
+      },
+      true,
+    );
+    summarize();
+    disclosure.open = !fromOCR || row.needsReview();
     rows.append(row);
+    filterReview();
     row.item = () => ({
       name: name.value.trim(),
       quantity: Number(quantity.value),
@@ -281,6 +331,7 @@
     if (found.shop) shop.value = found.shop;
     if (found.day) day.value = found.day;
     if (found.fiscal) fiscal.value = found.fiscal;
+    reviewFilter.checked = false;
     rows.replaceChildren();
     for (const item of found.items) addRow(item, fromOCR);
     const review = document.getElementById("receiptReview");
@@ -679,7 +730,20 @@
       status.textContent = "Сопоставления сброшены.";
     }),
   );
-  review.append(element("h2", "Проверка чека"), disclosure, form, remembered);
+  const filterLabel = element("label", null, {
+    className: "receipt-review-filter",
+  });
+  filterLabel.append(
+    reviewFilter,
+    document.createTextNode(" Требуют проверки"),
+  );
+  review.append(
+    element("h2", "Проверка чека"),
+    disclosure,
+    filterLabel,
+    form,
+    remembered,
+  );
   tools.append(
     capture,
     button("Ввести чек вручную", () => {

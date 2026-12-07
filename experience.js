@@ -2,7 +2,7 @@
   const { $, element, button } = RationUI;
   const icons = {
     home: "house",
-    menu: "calendar-days",
+    menu: "cooking-pot",
     shopping: "shopping-bag",
     stockpage: "refrigerator",
     diary: "chart-no-axes-combined",

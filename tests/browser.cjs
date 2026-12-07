@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.12";
+let revision = "9.1.13";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js")
-      bytes = bytes.toString().replace("9.1.12", revision);
+      bytes = bytes.toString().replace("9.1.13", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.12";
+  revision = "9.1.13";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -95,6 +95,24 @@ async function testBrowser(name, url) {
   try {
     await migrate(page);
     await page.goto(url);
+    await page.locator("#home .savor-heading h1").waitFor();
+    assert.equal(
+      await page.locator("#home .savor-heading h1").textContent(),
+      "SAVOR",
+    );
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Открыть меню", exact: true })
+        .count(),
+      0,
+    );
+    assert.deepEqual(await page.locator(".bottom small").allTextContents(), [
+      "Главная",
+      "Кухня",
+      "Закупки",
+      "Запасы",
+      "Дневник",
+    ]);
     await page.locator("#todayplan a").last().click();
     const cook = page
       .locator(".cook")
@@ -238,6 +256,9 @@ async function testBrowser(name, url) {
       Number(await page.getByLabel("Сумма строки, ₽").inputValue()),
       91.8,
     );
+    const line = page.locator(".receipt-line").first();
+    if ((await line.getAttribute("open")) === null)
+      await line.locator(":scope > summary").click();
     await page.getByLabel("Магазин", { exact: true }).fill("Дикси");
     await page.getByLabel("Продукт холодильника").selectOption("6");
     await page.getByLabel("Прибавить к остатку").fill("8");
@@ -254,6 +275,12 @@ async function testBrowser(name, url) {
     );
     assert.equal(await page.locator("#s6").inputValue(), "8");
     assert.match(await page.locator("#expenseTotal").textContent(), /91.8 ₽/);
+    assert.ok(
+      await page
+        .locator("#homeBudgetProgress")
+        .evaluate((bar) => bar.value >= 91.8),
+    );
+    assert.match(await page.locator("#homeSpent").textContent(), /91[.,]8/);
     await page.locator("#receiptPhoto").setInputFiles(file);
     await page.getByText("Этот файл уже был учтён.").waitFor();
     await page
@@ -294,7 +321,7 @@ async function testBrowser(name, url) {
       true,
     );
 
-    revision = "9.1.13";
+    revision = "9.1.14";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -314,8 +341,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.13") &&
-            !keys.includes("my-ration-titanium-9.1.12"),
+            keys.includes("my-ration-titanium-9.1.14") &&
+            !keys.includes("my-ration-titanium-9.1.13"),
         ),
     );
     await page.waitForLoadState();
@@ -516,6 +543,7 @@ async function testBrowser(name, url) {
     );
 
     await page.evaluate(() => (location.hash = "shopping"));
+    await page.locator("#marketSources > summary").click();
     assert.equal(
       await page
         .getByRole("button", { name: "Обновить цены", exact: true })
@@ -634,6 +662,14 @@ async function testStoreLocator(page) {
     ),
     true,
   );
+  await view.getByRole("button", { name: "Развернуть карту" }).click();
+  const mapDialog = page.getByRole("dialog", {
+    name: "Полноэкранная карта магазинов",
+  });
+  await mapDialog.getByRole("region", { name: "Карта магазинов" }).waitFor();
+  await mapDialog.getByRole("button", { name: "Закрыть карту" }).click();
+  await mapDialog.waitFor({ state: "hidden" });
+  await view.getByRole("region", { name: "Карта магазинов" }).waitFor();
   await view.getByRole("button", { name: "Моё местоположение" }).click();
   await view.getByText(/Доступ к геолокации закрыт/).waitFor();
   await search.click();

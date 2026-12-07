@@ -103,7 +103,7 @@
   reduced.addEventListener?.("change", page);
   page();
 
-  const hero = document.getElementById("todayCard");
+  const hero = document.querySelector(".titanium-budget");
   let queued = false;
   addEventListener(
     "scroll",
@@ -120,7 +120,7 @@
         const frame = hero.getBoundingClientRect();
         if (frame.bottom >= 0 && frame.top < innerHeight) {
           hero.style.setProperty(
-            "--hero-y",
+            "--budget-light-y",
             Math.min(20, Math.max(-20, -frame.top * 0.075)) + "px",
           );
         }
@@ -128,7 +128,7 @@
     },
     { passive: true },
   );
-  const amount = document.getElementById("homeBudget");
+  const amount = document.getElementById("homeSpent");
   new MutationObserver(() => {
     if (!reduced.matches && amount.getClientRects().length) {
       amount.getAnimations().forEach((animation) => animation.cancel());
@@ -137,7 +137,7 @@
           { opacity: 0.55, transform: "translateY(4px)" },
           { opacity: 1, transform: "translateY(0)" },
         ],
-        { duration: 280, easing: "ease-out" },
+        { duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
       );
     }
   }).observe(amount, { childList: true });

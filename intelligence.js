@@ -702,7 +702,6 @@
       receipts: ["К чекам", "#receipts"],
       stock: ["Добавить запасы", "#stockpage"],
       studio: ["Начать готовить", "#studio"],
-      plan: ["Открыть меню", "#menu"],
     };
     for (const key of state.preferences.quick || [
       "receipts",
