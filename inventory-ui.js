@@ -32,6 +32,22 @@
     placeholder: "Найти продукт или партию",
   });
   const placeFilter = picker([["", "Все места"]], "", "Фильтр по месту");
+  const urgency = element("div", null, { className: "segments stock-urgency" });
+  urgency.setAttribute("role", "group");
+  urgency.setAttribute("aria-label", "Сроки хранения");
+  let urgencyFilter = "all";
+  for (const [mode, title] of [
+    ["all", "Все"],
+    ["soon", "Скоро срок"],
+    ["expired", "Просрочено"],
+  ]) {
+    const control = button(title, () => {
+      urgencyFilter = mode;
+      render();
+    });
+    control.dataset.mode = mode;
+    urgency.append(control);
+  }
   const allItems = () =>
     Object.entries(names(I.inventory())).sort((a, b) =>
       a[1].name.localeCompare(b[1].name, "ru"),
@@ -499,21 +515,30 @@
       );
       if (options.some(([value]) => value === selected)) input.value = selected;
     }
+    for (const control of urgency.children)
+      control.setAttribute(
+        "aria-pressed",
+        String(control.dataset.mode === urgencyFilter),
+      );
+    const today = R.date();
+    const deadline = R.addDays(today, 2);
     batchList.replaceChildren();
     for (const row of data.batches
       .filter((row) => row.quantity > 0)
       .sort(I.fefo)) {
       const product = entries[row.productId];
+      const expired = Boolean(row.expiry && row.expiry < today);
+      const soon = Boolean(row.expiry && !expired && row.expiry <= deadline);
       if (
+        (urgencyFilter === "expired" && !expired) ||
+        (urgencyFilter === "soon" && !soon) ||
         !product ||
         (filter && !R.normalize(product.name).includes(filter)) ||
         (savedPlace && row.place !== savedPlace)
       )
         continue;
       const box = element("details", null, { className: "stock-lot" });
-      const soon = row.expiry && row.expiry <= R.addDays(R.date(), 2);
-      if (soon)
-        box.dataset.urgency = row.expiry < R.date() ? "expired" : "soon";
+      if (expired || soon) box.dataset.urgency = expired ? "expired" : "soon";
       box.append(
         element(
           "summary",
@@ -523,7 +548,8 @@
             " " +
             product.unit +
             " · " +
-            row.place,
+            row.place +
+            (expired ? " · срок истёк" : soon ? " · срок близко" : ""),
         ),
         element(
           "p",
@@ -684,6 +710,7 @@
     group(
       "Партии",
       label("Поиск по запасам", inputSearch),
+      urgency,
       label("Место хранения", placeFilter),
       batchList,
     ),

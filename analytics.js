@@ -33,7 +33,9 @@
     tabs.append(option);
   }
   mode.onchange = render;
-  root.append(mode, tabs, panel);
+  const period = element("details", null, { className: "diary-period" });
+  period.append(element("summary", "Период"), mode);
+  root.append(tabs, period, panel);
   const sum = (rows, key) =>
     rows.reduce(
       (total, row) =>
