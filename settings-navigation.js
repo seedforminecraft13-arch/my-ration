@@ -28,7 +28,7 @@
   const sources = $("marketSources");
   const shortcut = link("Синхронизация цен", "settings-sync");
   shortcut.className = "control-link";
-  sources.before(shortcut);
+  settings.closest("main").querySelector(".market-action-row").append(shortcut);
   const sync = screen("settings-sync", "Синхронизация", sources);
   sources.open = true;
   sources.querySelector("summary").remove();

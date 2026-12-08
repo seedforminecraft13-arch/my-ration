@@ -1374,6 +1374,8 @@
       ((state.physicalStores?.radius || 2000) / 1000).toLocaleString("ru-RU") +
       " км";
     $("marketUpdated").textContent = "Подтверждённый снимок ещё не опубликован";
+    $("marketWeeklyBudget").textContent = money(state.budget);
+    $("marketProductCount").textContent = String(basket.length);
     $("marketCoverage").textContent = "0%";
     $("marketTotal").textContent = "Нет оценки";
     const all = [
@@ -2196,21 +2198,22 @@
         className: "control-link",
       }),
     );
-    const display = section(
-      "Анализ закупки",
-      zone,
-      element("p", "Расчёт по подтверждённым предложениям", {
-        className: "muted",
-      }),
-      element("p", "Нет оценки", {
-        id: "marketTotal",
-        className: "experience-number",
-      }),
-      element("p", "0%", {
-        id: "marketCoverage",
-        className: "market-coverage",
-      }),
-      buyMode,
+    const metrics = element("dl", null, {
+      className: "market-summary-metrics",
+    });
+    for (const [label, id] of [
+      ["Бюджет", "marketWeeklyBudget"],
+      ["Позиций", "marketProductCount"],
+      ["Покрытие ценами", "marketCoverage"],
+    ]) {
+      const field = element("div");
+      field.append(element("dt", label), element("dd", "—", { id }));
+      metrics.append(field);
+    }
+    const methodDetails = element("details", null, { className: "purchase-methods" });
+    methodDetails.append(element("summary", "Способ получения"), buyMode);
+    const tools = element("div", null, { className: "market-action-row" });
+    tools.append(
       button("Настройки закупок", () => {
         settings.open = !settings.open;
         if (settings.open) settings.scrollIntoView({ block: "start" });
@@ -2219,6 +2222,18 @@
         href: "#stores",
         className: "control-link",
       }),
+    );
+    const display = section(
+      "Рекомендуемая закупка",
+      element("p", "Подтверждённая стоимость", { className: "muted" }),
+      element("p", "Нет оценки", {
+        id: "marketTotal",
+        className: "experience-number",
+      }),
+      metrics,
+      zone,
+      methodDetails,
+      tools,
       sources,
     );
     display.className = "market-hero";
