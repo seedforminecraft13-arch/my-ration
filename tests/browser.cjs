@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.22";
+let revision = "9.1.23";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js" || relative === "version.json")
-      bytes = bytes.toString().replace("9.1.22", revision);
+      bytes = bytes.toString().replace("9.1.23", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.22";
+  revision = "9.1.23";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -415,7 +415,7 @@ async function testBrowser(name, url) {
         };
       });
     await page.evaluate(testDatabase, true);
-    revision = "9.1.23";
+    revision = "9.1.24";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -427,7 +427,7 @@ async function testBrowser(name, url) {
       .click({ timeout: 20000 });
     assert.equal(await page.locator(".savor-update").isVisible(), false);
     await page.evaluate(() => (location.hash = "personal"));
-    await page.locator("#savor-about > summary").click();
+    await page.getByRole("link", { name: "О приложении", exact: true }).click();
     await page
       .getByRole("button", { name: "Проверить обновления", exact: true })
       .click();
@@ -444,8 +444,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.23") &&
-            !keys.includes("my-ration-titanium-9.1.22"),
+            keys.includes("my-ration-titanium-9.1.24") &&
+            !keys.includes("my-ration-titanium-9.1.23"),
         ),
     );
     await page.waitForLoadState();
@@ -593,6 +593,9 @@ async function testBrowser(name, url) {
     await page.evaluate(() => (location.hash = "waste"));
     await page.getByText(/выброшено: 1/).waitFor();
     await page.evaluate(() => (location.hash = "personal"));
+    await page
+      .getByRole("link", { name: "Бюджет, питание и предпочтения" })
+      .click();
     await page.locator('select[aria-label="Тема"]').selectOption("light");
     await page
       .getByRole("button", { name: "Сохранить профиль", exact: true })
@@ -665,7 +668,9 @@ async function testBrowser(name, url) {
     );
 
     await page.evaluate(() => (location.hash = "shopping"));
-    await page.locator("#marketSources > summary").click();
+    await page
+      .getByRole("link", { name: "Синхронизация цен", exact: true })
+      .click();
     assert.equal(
       await page
         .getByRole("button", { name: "Обновить цены", exact: true })
@@ -675,6 +680,7 @@ async function testBrowser(name, url) {
     await page
       .getByRole("button", { name: "Загрузить опубликованный снимок" })
       .waitFor();
+    await page.locator('.bottom a[href="#shopping"]').click();
     await page.getByText("Район, доставка и бюджет", { exact: true }).click();
     await page
       .locator("#marketDelivery")

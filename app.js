@@ -2306,7 +2306,8 @@
   home.querySelector(".savor-heading").after(dayHeading);
   todayCard.id = "todayCard";
   todayCard.querySelector("h2").textContent = "Рацион дня";
-  home.querySelector(".titanium-budget").after(todayCard);
+  dayHeading.after(todayCard);
+  todayCard.after(home.querySelector(".titanium-budget"));
   todayCard.after(
     element("a", "Закупки", {
       id: "homeMarketStatus",
@@ -2451,6 +2452,7 @@
       const current =
         {
           "#stores": "#shopping",
+          "#settings-sync": "#shopping",
           "#budget": "#shopping",
           "#studio": "#menu",
           "#recipes": "#menu",

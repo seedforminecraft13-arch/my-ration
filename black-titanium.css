@@ -844,3 +844,40 @@ select.savor-native-select {
   background: transparent;
   box-shadow: none;
 }
+
+.settings-directory {
+  display: grid;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.settings-directory a {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+.settings-directory a::after {
+  content: "›";
+  font-size: 1.4rem;
+  color: var(--muted);
+}
+.settings-directory a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.settings-screen #savor-about,
+.settings-screen #marketSources {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-screen:target {
+    animation: savor-content-enter var(--motion-page) var(--motion-ease);
+  }
+}
