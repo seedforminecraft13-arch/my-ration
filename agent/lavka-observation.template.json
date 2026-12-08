@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "source": "https://lavka.yandex.ru/",
+  "observedAt": "",
+  "addressChecked": false,
+  "signedIn": false,
+  "rows": [
+    {
+      "id": 1,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 2,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 3,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 4,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 5,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 6,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 7,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 8,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 9,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    },
+    {
+      "id": 10,
+      "unit": "g",
+      "quantity": null,
+      "pack": null,
+      "priceKopecks": null,
+      "available": false,
+      "kind": "regular",
+      "discountVerified": false
+    }
+  ],
+  "checkout": {
+    "minimum": null,
+    "delivery": null,
+    "service": null,
+    "assembly": null,
+    "other": null,
+    "basketDiscount": null,
+    "shownTotal": null
+  }
+}
