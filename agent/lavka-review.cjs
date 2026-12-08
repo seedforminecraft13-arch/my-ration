@@ -32,7 +32,7 @@ const moneyFields = [
   "shownTotal",
 ];
 
-function review(observation, now = Date.now()) {
+function review(observation, now = Date.now(), { pilot = false } = {}) {
   if (
     !fields(observation, [
       "version",
@@ -52,7 +52,7 @@ function review(observation, now = Date.now()) {
       observation.observedAt,
     ) ||
     !Array.isArray(observation.rows) ||
-    !integer(observation.rows.length, 10, 20) ||
+    !integer(observation.rows.length, pilot ? 3 : 10, pilot ? 5 : 20) ||
     !fields(observation.checkout, moneyFields) ||
     moneyFields.some(
       (key) =>
@@ -116,28 +116,30 @@ function review(observation, now = Date.now()) {
   };
 }
 
-module.exports = { review };
+async function readObservation(input) {
+  const buffers = [];
+  let size = 0;
+  for await (const chunk of input) {
+    size += chunk.length;
+    if (size > MAX_BYTES) throw Error("Слишком большой файл наблюдений");
+    buffers.push(chunk);
+  }
+  try {
+    return JSON.parse(
+      Buffer.concat(buffers)
+        .toString("utf8")
+        .replace(/^\uFEFF/, ""),
+    );
+  } catch {
+    throw Error("Неверный формат JSON");
+  }
+}
+
+module.exports = { review, readObservation };
 if (require.main === module)
-  (async () => {
-    const buffers = [];
-    let size = 0;
-    for await (const chunk of process.stdin) {
-      size += chunk.length;
-      if (size > MAX_BYTES) throw Error("Слишком большой файл наблюдений");
-      buffers.push(chunk);
-    }
-    let reading;
-    try {
-      reading = JSON.parse(
-        Buffer.concat(buffers)
-          .toString("utf8")
-          .replace(/^\uFEFF/, ""),
-      );
-    } catch {
-      throw Error("Неверный формат JSON");
-    }
+  readObservation(process.stdin).then((reading) => {
     console.log(JSON.stringify(review(reading), null, 2));
-  })().catch((error) => {
+  }).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
   });
