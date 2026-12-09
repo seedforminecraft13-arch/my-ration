@@ -544,3 +544,20 @@ main .retail-emblem {
   border: 0;
   box-shadow: none;
 }
+#recipes .recipe-category-rail {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-block: 4px;
+}
+#recipes .recipe-category-rail button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#receipts .scan-frame {
+  background: var(--panel);
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--radius-surface);
+}
