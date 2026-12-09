@@ -2,10 +2,11 @@
   const { $, element } = RationUI;
   const settings = $("personal");
   const main = settings.closest("main");
-  const grouped = element("nav", null, { className: "settings-directory" });
-  grouped.setAttribute("aria-label", "Разделы настроек");
+  const directory = element("nav", null, { className: "settings-directory" });
+  directory.setAttribute("aria-label", "Разделы настроек");
   const link = (label, destination) =>
     element("a", label, { href: "#" + destination });
+
   function screen(id, title, content) {
     const page = element("article", null, {
       id,
@@ -17,42 +18,58 @@
     main.append(page);
     return page;
   }
+
+  function group(title, entries) {
+    const group = element("section", null, { className: "settings-group" });
+    group.append(element("h2", title));
+    for (const [label, destination, icon] of entries) {
+      const row = link(label, destination);
+      row.setAttribute("aria-label", label);
+      row.prepend(RationIcons.icon(icon));
+      group.append(row);
+    }
+    directory.append(group);
+  }
+
   settings.querySelector("h1").textContent = "Настройки";
-  const archive = settings.querySelector('[href="#legacy-archive"]');
-  archive.closest("section").remove();
   screen("settings-preferences", "Питание и предпочтения", $("personal9"));
   const about = $("savor-about");
-  about.open = true;
-  about.querySelector("summary").remove();
   screen("settings-about", "О приложении", about);
+
   const sources = $("marketSources");
   const shortcut = link("Синхронизация цен", "settings-sync");
   shortcut.className = "control-link";
-  settings.closest("main").querySelector(".market-action-row").append(shortcut);
+  main.querySelector(".market-action-row").append(shortcut);
   const sync = screen("settings-sync", "Синхронизация", sources);
-  sources.open = true;
-  sources.querySelector("summary").remove();
   sync.insertBefore(
     element("p", "Подключённого компьютера пока нет.", { className: "muted" }),
     sources,
   );
-  const marketSettings = link("Адрес и настройки закупок", "shopping");
-  marketSettings.onclick = () => {
-    const controls = $("marketSettings");
-    controls.open = true;
-    requestAnimationFrame(() => controls.scrollIntoView({ block: "start" }));
+  group("Личные", [
+    ["Профиль и резервные копии", "profile", "circle-user-round"],
+    ["Бюджет, питание и предпочтения", "settings-preferences", "wallet-cards"],
+    ["Кухонная техника", "kitchen", "cooking-pot"],
+  ]);
+  group("Закупки", [
+    ["Адрес и настройки закупок", "shopping", "shopping-bag"],
+    ["Синхронизация", "settings-sync", "settings"],
+  ]);
+  group("Приложение", [["О приложении", "settings-about", "layout-grid"]]);
+  directory
+    .querySelector('[href="#shopping"]')
+    .addEventListener("click", () => {
+      const controls = $("marketSettings");
+      controls.open = true;
+      requestAnimationFrame(() => controls.scrollIntoView({ block: "start" }));
+    });
+  settings.append(directory);
+
+  const archive = $("legacy-archive");
+  archive.hidden = true;
+  archive.classList.remove("page");
+  const redirectArchive = () => {
+    if (location.hash === "#legacy-archive") location.replace("#personal");
   };
-  grouped.append(
-    link("Профиль и резервные копии", "profile"),
-    link("Бюджет, питание и предпочтения", "settings-preferences"),
-    link("Кухонная техника", "kitchen"),
-    marketSettings,
-    link("Синхронизация", "settings-sync"),
-    archive,
-    link("О приложении", "settings-about"),
-  );
-  for (const anchor of grouped.children)
-    anchor.setAttribute("aria-label", anchor.textContent);
-  settings.append(grouped);
-  $("legacy-archive").querySelector("a").setAttribute("href", "#personal");
+  redirectArchive();
+  addEventListener("hashchange", redirectArchive);
 })();

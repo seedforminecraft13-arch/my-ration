@@ -1,9 +1,9 @@
 {
-  "version": "10.1.0",
-  "build": "9.1.23",
-  "builtOn": "2026-12-08",
+  "version": "10.2.0",
+  "build": "9.1.24",
+  "builtOn": "2026-12-09",
   "publishedAt": null,
-  "changes": "Новый обзор закупки, навигация по настройкам и отдельный экран источников цен.",
+  "changes": "Titanium Minimalism 3.0: новый рацион дня, компактные закупки и настройки.",
   "dataSchema": 8,
   "minDataSchema": 7,
   "channel": "stable"

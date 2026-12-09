@@ -82,6 +82,22 @@
     return node;
   }
 
+  function animateConfirmation(node) {
+    if (
+      !node.getClientRects().length ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    node.getAnimations().forEach((animation) => animation.cancel());
+    node.animate(
+      [
+        { opacity: 0.6, transform: "translateY(8px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 310, easing: "cubic-bezier(.22, 1, .36, 1)" },
+    );
+  }
+
   function picker(options, value, label) {
     const select = element("select");
     select.setAttribute("aria-label", label);
@@ -522,6 +538,7 @@
     } else photo.classList.add("user-recipe-photo");
   }
   window.RationUI.paintDish = paintDish;
+  window.RationUI.animateConfirmation = animateConfirmation;
 
   function renderHome() {
     const state = R.features();
@@ -529,44 +546,80 @@
     const plan = datePlan(today, state);
     const target = $("todayplan");
     target.replaceChildren();
-    const now = new Date();
-    const clock = now.toTimeString().slice(0, 5);
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Moscow",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date());
+    const timeFor = (slot) =>
+      state.preferences.times?.[slot] || RationPlanner.defaultTimes[slot];
     const upcoming = RationPlanner.slots
-      .map(([slot]) => [slot, state.preferences.times?.[slot]])
+      .map(([slot]) => [slot, timeFor(slot)])
       .filter(
         ([slot, time]) =>
           plan[slot] && /^\d{2}:\d{2}$/.test(time || "") && time >= clock,
       )
       .sort((a, b) => a[1].localeCompare(b[1]))[0]?.[0];
-    for (const [slot, label] of RationPlanner.slots) {
-      if (!plan[slot]) continue;
+    const meals = RationPlanner.slots.filter(([slot]) => plan[slot]);
+    const featureSlot = upcoming || meals.at(-1)?.[0];
+    const remaining = element("div", null, { className: "meal-agenda" });
+    for (const [slot, label] of meals) {
       const name = plan[slot];
+      const primary = slot === featureSlot;
       const row = recipeLink(name);
-      row.className = "today-meal";
-      if (slot === upcoming) row.classList.add("today-next-meal");
+      row.className = primary ? "meal-hero" : "today-meal";
       const photo = element("span", null, {
         className: "dish-photo meal-thumbnail",
       });
       paintDish(photo, name);
       photo.setAttribute("aria-hidden", "true");
-      const time = state.preferences.times?.[slot];
+      const time = timeFor(slot);
       const minutes = RationLibrary.records[name]?.minutes;
       const details = element("span", null, { className: "today-meal-copy" });
       details.append(
-        element(
-          "small",
-          [slot === upcoming && "Далее", label, time]
-            .filter(Boolean)
-            .join(" · "),
-        ),
+        element("small", [label, time].filter(Boolean).join(" · ")),
         element("strong", name),
       );
       if (minutes) details.append(element("small", minutes + " мин"));
-      row.replaceChildren(photo, details);
-      target.append(row);
+      if (primary) {
+        const image = element("span", null, { className: "meal-hero-image" });
+        image.append(photo);
+        if (photo.classList.contains("category-photo"))
+          image.append(
+            element("small", "Фото категории", {
+              className: "meal-image-caption",
+            }),
+          );
+        if (photo.classList.contains("user-recipe-photo")) image.hidden = true;
+        details.prepend(
+          element(
+            "span",
+            upcoming ? "Следующий приём пищи" : "Последний приём по плану",
+            { className: "meal-eyebrow" },
+          ),
+        );
+        details.append(
+          element("span", "Открыть рецепт", { className: "meal-cta" }),
+        );
+        row.replaceChildren(image, details);
+        target.append(row);
+      } else {
+        row.replaceChildren(photo, details);
+        remaining.append(row);
+      }
+    }
+    if (remaining.childElementCount) {
+      remaining.prepend(element("h2", "Также в меню"));
+      target.append(remaining);
     }
     if (!target.childNodes.length)
-      target.textContent = "Добавьте блюдо в план на сегодня.";
+      target.append(
+        element("a", "Добавить блюдо в план", {
+          href: "#menu",
+          className: "control-link",
+        }),
+      );
     $("homeDate").textContent = dateLabel(today);
     if ($("homeBudget").textContent !== money(state.budget))
       $("homeBudget").textContent = money(state.budget);
@@ -1158,35 +1211,44 @@
   }
 
   function marketAccounts() {
-    const accounts = element("div", null, { className: "market-accounts" });
-    const logos = element("div", null, { className: "market-account-logos" });
-    function paintLogos() {
-      for (const shop of R.shops) {
-        const mark = window.RationRetail?.badge(shop);
-        if (mark) logos.append(mark);
-      }
+    const accounts = element("section", null, {
+      className: "market-accounts",
+      id: "marketAccounts",
+    });
+    const endpoints = {
+      Перекрёсток: "https://www.perekrestok.ru/catalog",
+      Пятёрочка: "https://5ka.ru/catalog/",
+      Дикси: "https://dixy.ru/",
+      Магнит: "https://magnit.ru/",
+      Самокат: "https://samokat.ru/",
+      "Яндекс Лавка": "https://lavka.yandex.ru/",
+    };
+    const list = element("ul", null, { className: "market-status-list" });
+    for (const shop of R.shops) {
+      const row = element("li");
+      const mark = element("span", null, { className: "market-status-logo" });
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          mark.append(window.RationRetail.inline(shop));
+        },
+        { once: true },
+      );
+      const label = element("span", null, { className: "market-status-label" });
+      label.append(
+        element("strong", shop),
+        element("small", "Сбор цен не подключён"),
+      );
+      const link = element("a", "Сайт", {
+        href: endpoints[shop],
+        target: "_blank",
+        rel: "noopener noreferrer",
+      });
+      link.setAttribute("aria-label", "Открыть сайт: " + shop);
+      row.append(mark, label, link);
+      list.append(row);
     }
-    if (window.RationRetail) paintLogos();
-    else
-      document.addEventListener("DOMContentLoaded", paintLogos, { once: true });
-    const details = element("details");
-    const statuses = element("ul");
-    for (const shop of R.shops)
-      statuses.append(element("li", shop + " · Подключение недоступно"));
-    details.append(
-      element("summary", "Управление подключениями"),
-      element(
-        "p",
-        "Для персональных цен нужна разрешённая авторизация магазина. Пароли и SMS-коды в SAVOR не вводятся.",
-      ),
-      statuses,
-    );
-    accounts.append(
-      element("h3", "Магазины"),
-      element("p", "Подключено 0 из " + R.shops.length),
-      logos,
-      details,
-    );
+    accounts.append(element("h2", "Подключения"), list);
     return accounts;
   }
 
@@ -1204,13 +1266,17 @@
       order.items = lines.map(
         (row) => products[row.id].name + " · " + row.packs + " уп.",
       );
-      const card = section(
-        point.shop + " · " + window.RationMarket.channels[point.channel],
+      const card = element("section", null, { className: "market-order" });
+      const title = element("div", null, { className: "market-store-title" });
+      const mark = window.RationRetail?.inline(point.shop);
+      if (mark) title.append(mark);
+      title.append(
+        element(
+          "strong",
+          point.shop + " · " + window.RationMarket.channels[point.channel],
+        ),
       );
-      card.classList.add("market-order");
-      if (point.channel === "delivery") card.classList.add("express-card");
-      if (window.RationRetail)
-        card.prepend(window.RationRetail.badge(point.shop, "selected"));
+      card.append(title);
       if (point.channel !== "delivery" && point.address) {
         const locator = window.RationStoreLocator;
         const origin =
@@ -1323,6 +1389,9 @@
       state.portions +
       " · готовые порции учтены на сегодня";
     const list = $("basketItems");
+    const previousBasket = list.dataset.revision;
+    const basketRevision = JSON.stringify(basket);
+    list.dataset.revision = basketRevision;
     list.replaceChildren();
     const groups = new Map();
     const basketOfferDetails = new Map();
@@ -1359,8 +1428,11 @@
         element("li", "По выбранному меню докупать ничего не нужно."),
       );
 
+    if (previousBasket && previousBasket !== basketRevision)
+      animateConfirmation(list);
     const view = $("storeResults");
     view.replaceChildren();
+    $("marketPlan").replaceChildren();
     $("catalogStatus").textContent = priceStatus;
     $("catalogStatus").classList.toggle(
       "catalog-pending",
@@ -1377,7 +1449,11 @@
     $("marketWeeklyBudget").textContent = money(state.budget);
     $("marketProductCount").textContent = String(basket.length);
     $("marketCoverage").textContent = "0%";
-    $("marketTotal").textContent = "Нет оценки";
+    $("marketTotal").textContent = "—";
+    $("marketEmpty").hidden = !basket.length;
+    $("marketEmpty").querySelector("strong").textContent =
+      "Нет подтверждённых цен";
+    $("marketPriceDate").textContent = "";
     const all = [
       ...state.manualPrices,
       ...livePrices,
@@ -1452,6 +1528,23 @@
     const confirmed = M.confirmedOffers(all, state, today);
     const result = M.optimize(basket, confirmed, state);
     const recommendation = result.recommendation;
+    $("marketEmpty").hidden = !!recommendation;
+    if (!recommendation && confirmed.length)
+      $("marketEmpty").querySelector("strong").textContent =
+        "Цен для полной корзины пока недостаточно";
+    if (recommendation) {
+      const dates = recommendation.rows
+        .map(({ price }) => price.receivedAt || price.date)
+        .filter((date) => Number.isFinite(Date.parse(date)))
+        .sort();
+      if (dates.length)
+        $("marketPriceDate").textContent =
+          "Цены от " +
+          new Intl.DateTimeFormat("ru-RU", {
+            dateStyle: "medium",
+            timeZone: "Europe/Moscow",
+          }).format(new Date(dates[0]));
+    }
     if (recommendation)
       $("homeMarketStatus").textContent =
         "План закупки · " + money(recommendation.total);
@@ -1497,9 +1590,7 @@
           : M.optimize(basket, confirmed, { ...state, marketMode: mode });
       const action = button(
         title +
-          (plan.recommendation
-            ? " · " + money(plan.recommendation.total)
-            : " · нет расчёта"),
+          (plan.recommendation ? " · " + money(plan.recommendation.total) : ""),
         () => R.saveFeatures({ ...R.features(), marketMode: mode }),
       );
       action.setAttribute("aria-pressed", String(mode === state.marketMode));
@@ -1536,7 +1627,7 @@
       M.purchaseCoverage(basket, confirmed, state) + "%";
     $("marketTotal").textContent = recommendation
       ? money(recommendation.total)
-      : "Нет оценки";
+      : "—";
     $("marketArea").textContent =
       (state.physicalStores?.center?.label || "Рассказовка, Москва") +
       " · " +
@@ -1554,15 +1645,11 @@
         }) +
         " МСК"
       : "Подтверждённый снимок ещё не опубликован";
-    const coverage = M.purchaseCoverage(basket, actual, state);
     const recommendationView = $("marketRecommendation");
-    recommendationView.replaceChildren(
-      element("h3", "Рекомендация"),
-      strategyView,
-    );
-    recommendationView.append(
-      element("p", "Покрытие актуальными ценами: " + coverage + "%."),
-    );
+    $("marketStrategyLabel").textContent =
+      "Стратегия · " +
+      (strategies.find(([mode]) => mode === state.marketMode)?.[1] || "Баланс");
+    recommendationView.replaceChildren(strategyView);
     if (estimate)
       recommendationView.append(
         element(
@@ -1596,23 +1683,6 @@
         ),
       );
     if (recommendation) {
-      recommendationView.append(
-        element(
-          "p",
-          result.exact
-            ? "Точный перебор доступных предложений."
-            : "Приближённое сравнение. Возможны более дешёвые сочетания.",
-        ),
-      );
-      recommendationView.append(
-        element(
-          "p",
-          money(recommendation.total) +
-            " · точек или каналов: " +
-            recommendation.stores,
-          { className: "big" },
-        ),
-      );
       if (recommendation.rows.some(({ price }) => price?.channel === "city"))
         recommendationView.append(
           element(
@@ -1632,15 +1702,6 @@
               money(recommendation.fee) +
               " · промокоды: −" +
               money(recommendation.discount),
-          ),
-        );
-      if (state.marketMode === "balance")
-        recommendationView.append(
-          element(
-            "p",
-            "При сравнении каждая дополнительная точка получает вес " +
-              money(state.stopPenalty) +
-              ".",
           ),
         );
       if (recommendation.total > state.budget) {
@@ -1667,15 +1728,6 @@
       for (const entry of recommendation.rows)
         details.append(quoteLine(entry, today, []));
       recommendationView.append(details);
-    } else {
-      recommendationView.append(
-        element(
-          "p",
-          state.marketMode === "single"
-            ? "Нет отдельной розничной точки или доставки с полной корзиной."
-            : "Цен для полной рекомендации пока недостаточно. Исторические цены показаны отдельно.",
-        ),
-      );
     }
     if (recommendation) {
       recommendationView.append(
@@ -1699,12 +1751,11 @@
           ),
         );
     }
-    renderShoppingPlan(recommendationView, recommendation, today);
-    $("catalogStatus").after(recommendationView);
+    renderShoppingPlan($("marketPlan"), recommendation, today);
     for (const shop of R.shops) {
-      const groups = stores.filter((store) => store.key.startsWith(shop + "|"));
-      if (!groups.length)
-        groups.push({ ...M.quote(basket, []), label: shop, key: "" });
+      const groups = stores.filter(
+        (store) => store.coverage > 0 && store.key.startsWith(shop + "|"),
+      );
       for (const { label, total, coverage, rows, problem } of groups) {
         const estimated = rows.some(
           ({ price }) =>
@@ -1713,32 +1764,28 @@
               price.available !== true ||
               price.channel === "city"),
         );
-        const card = section(label);
-        if (window.RationRetail)
-          card.prepend(
-            window.RationRetail.badge(
-              shop,
-              total === null ? "unavailable" : "idle",
-            ),
-          );
-        if (Object.hasOwn(R.express, shop)) {
-          card.classList.add("express-card");
-          card.append(
-            element("p", "Экспресс-доставка · условия зависят от адреса"),
-          );
-        }
-        card.append(
+        const card = element("section", null, {
+          className: "market-comparison-row",
+        });
+        const identity = element("div", null, {
+          className: "market-store-title",
+        });
+        const mark = window.RationRetail?.inline(shop);
+        if (mark) identity.append(mark);
+        const info = element("div");
+        info.append(
+          element("strong", label),
           element(
-            "p",
+            "small",
             total === null
-              ? "Неполная корзина · " + coverage + "% покрытия"
+              ? "Неполная корзина · " + coverage + "%"
               : (estimated ? "Оценка · " : "") +
                   money(total) +
-                  " · 100% покрытия" +
                   (total <= state.budget ? " · в бюджете" : ""),
-            { className: total === null ? "" : "big" },
           ),
         );
+        identity.append(info);
+        card.append(identity);
         if (problem) card.append(element("p", problem));
         if (estimated)
           card.append(
@@ -2035,11 +2082,11 @@
           ).values(),
         ];
         R.saveFeatures(next);
-        $("priceImportStatus").textContent =
+        $("priceFileStatus").textContent =
           "Импортировано цен: " + prices.length;
         refresh();
       } catch (error) {
-        $("priceImportStatus").textContent = error.message;
+        $("priceFileStatus").textContent = error.message;
       } finally {
         importer.value = "";
       }
@@ -2179,14 +2226,13 @@
       form,
       element("section", null, { id: "marketDelivery" }),
       productPreferenceSettings(),
+    );
+    const sources = element("div", null, { id: "marketSources" });
+    sources.append(
+      element("p", null, { id: "marketUpdated", className: "muted" }),
+      element("p", null, { id: "catalogStatus", role: "status" }),
       marketAccounts(),
       schedule,
-    );
-    const sources = element("details", null, { id: "marketSources" });
-    sources.append(
-      element("summary", "Источники и обновление цен"),
-      element("p", null, { id: "marketUpdated", className: "muted" }),
-      element("p", "Адресный сбор цен пока недоступен."),
       element("button", "Обновить цены", {
         type: "button",
         disabled: true,
@@ -2210,29 +2256,42 @@
       field.append(element("dt", label), element("dd", "—", { id }));
       metrics.append(field);
     }
-    const methodDetails = element("details", null, { className: "purchase-methods" });
+    const methodDetails = element("details", null, {
+      className: "purchase-methods",
+    });
     methodDetails.append(element("summary", "Способ получения"), buyMode);
     const tools = element("div", null, { className: "market-action-row" });
     tools.append(
-      button("Настройки закупок", () => {
-        settings.open = !settings.open;
-        if (settings.open) settings.scrollIntoView({ block: "start" });
-      }),
       element("a", "Магазины рядом", {
         href: "#stores",
         className: "control-link",
       }),
     );
+    const empty = element("div", null, { id: "marketEmpty" });
+    empty.append(
+      element("strong", "Нет подтверждённых цен"),
+      element("a", "Проверить обновления цен", { href: "#settings-sync" }),
+    );
+    const strategies = element("details", null, {
+      className: "purchase-methods",
+    });
+    strategies.append(
+      element("summary", "Стратегия закупки", { id: "marketStrategyLabel" }),
+      element("div", null, { id: "marketRecommendation", role: "status" }),
+    );
     const display = section(
-      "Рекомендуемая закупка",
+      "Обзор недели",
       element("p", "Подтверждённая стоимость", { className: "muted" }),
-      element("p", "Нет оценки", {
+      element("p", "—", {
         id: "marketTotal",
         className: "experience-number",
       }),
       metrics,
+      empty,
+      element("p", null, { id: "marketPriceDate", className: "muted" }),
       zone,
       methodDetails,
+      strategies,
       tools,
       sources,
     );
@@ -2244,6 +2303,7 @@
       element("summary", "Файлы цен"),
       importLabel,
       exportSchema,
+      element("p", null, { id: "priceFileStatus", role: "status" }),
     );
     $("shopping8").append(display);
     $("shopping8").append(
@@ -2254,18 +2314,15 @@
         settings,
         element("p", null, { id: "priceImportStatus", role: "status" }),
       ),
-      section(
-        "Сравнить магазины",
-        element("p", null, { id: "catalogStatus" }),
-
-        element("fieldset", null, { id: "marketPromos", hidden: true }),
-        element("div", null, { id: "marketRecommendation", role: "status" }),
-        element("div", null, { id: "storeResults" }),
-        priceFiles,
-        element("details", null, { id: "marketHistory" }),
-        element("section", null, { id: "marketAnalytics" }),
-      ),
+      element("fieldset", null, { id: "marketPromos", hidden: true }),
+      element("div", null, { id: "marketPlan" }),
+      element("div", null, { id: "storeResults" }),
     );
+    sources.append(
+      priceFiles,
+      element("details", null, { id: "marketHistory" }),
+    );
+    $("shopping8").append(element("section", null, { id: "marketAnalytics" }));
   }
 
   function download(name, data) {
@@ -2320,7 +2377,10 @@
   );
   home.querySelector(".savor-heading").after(dayHeading);
   todayCard.id = "todayCard";
-  todayCard.querySelector("h2").textContent = "Рацион дня";
+  todayCard.querySelector("h2").remove();
+  todayCard.querySelector(".today-actions").remove();
+  const mealPlan = element("div", null, { id: "todayplan" });
+  $("todayplan").replaceWith(mealPlan);
   dayHeading.after(todayCard);
   todayCard.after(home.querySelector(".titanium-budget"));
   todayCard.after(
@@ -2331,9 +2391,34 @@
     }),
   );
   todayCard.append(element("p", null, { id: "homeReady" }));
-  home
-    .querySelector(".tiles")
-    .before(element("section", null, { id: "homeSuggestions" }));
+  const quick = element("div", null, { className: "home-quick" });
+  for (const [label, href, icon] of [
+    ["Сканировать чек", "#receipts", "scan-line"],
+    ["Проверить запасы", "#stockpage", "refrigerator"],
+  ]) {
+    const action = element("a", label, { href });
+    action.prepend(
+      element("img", null, {
+        className: "ui-icon",
+        alt: "",
+        src: "./icons/" + icon + ".svg",
+      }),
+    );
+    quick.append(action);
+  }
+  $("homeMarketStatus").after(quick);
+  const resources = element("details", null, { className: "home-more" });
+  resources.append(
+    element("summary", "Подобрать блюдо по запасам"),
+    element("div", null, { id: "homeSuggestions" }),
+  );
+  resources.append(
+    element("a", "Все предложения", {
+      href: "#smart",
+      className: "control-link",
+    }),
+  );
+  home.querySelector(".tiles").replaceWith(resources);
   const kitchenLinks = element("div", null, { className: "kitchen-links" });
   for (const [label, href] of [
     ["Рецепты", "#recipes"],
@@ -2452,22 +2537,16 @@
   );
   installShopping();
   setupBackup();
-  $("personal").append(
-    section(
-      "Данные",
-      element("a", "Архив версии 7.1", {
-        href: "#legacy-archive",
-        className: "control-link",
-      }),
-    ),
-  );
-
   const paintNav = () => {
     for (const link of document.querySelectorAll(".bottom a")) {
       const current =
         {
           "#stores": "#shopping",
-          "#settings-sync": "#shopping",
+          "#personal": "#home",
+          "#settings-preferences": "#home",
+          "#settings-sync": "#home",
+          "#settings-about": "#home",
+          "#profile": "#home",
           "#budget": "#shopping",
           "#studio": "#menu",
           "#recipes": "#menu",

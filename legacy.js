@@ -417,7 +417,7 @@
     });
     $("alerts").textContent = soon.length
       ? "Проверь сроки: " + soon.join(", ")
-      : "Сроки: внеси даты с упаковок.";
+      : "";
     $("suggestions").replaceChildren();
     Object.entries(window.rationRecipes || {})
       .map(([n, r]) => ({

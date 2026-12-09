@@ -14,7 +14,7 @@ const mime = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-let revision = "9.1.23";
+let revision = "9.1.24";
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(
     /^\/my-ration\//,
@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
   try {
     let bytes = await readFile(file);
     if (relative === "sw.js" || relative === "version.json")
-      bytes = bytes.toString().replace("9.1.23", revision);
+      bytes = bytes.toString().replace("9.1.24", revision);
     res
       .writeHead(200, {
         "Content-Type": mime[extname(file)] || "application/octet-stream",
@@ -79,7 +79,7 @@ async function migrate(page) {
   });
 }
 async function testBrowser(name, url) {
-  revision = "9.1.23";
+  revision = "9.1.24";
   const engine = name === "webkit" ? webkit : chromium;
   const browser = await engine.launch(
     name === "chromium" && process.env.CHROMIUM_PATH
@@ -110,7 +110,14 @@ async function testBrowser(name, url) {
         .count(),
       0,
     );
-    assert.equal(await page.locator("#legacy-archive > details").count(), 2);
+    assert.equal(await page.locator("#legacy-archive").isVisible(), false);
+    await page.evaluate(() => (location.hash = "legacy-archive"));
+    await page.waitForURL("**/#personal");
+    assert.equal(
+      await page.locator("#personal a[href='#legacy-archive']").count(),
+      0,
+    );
+    await page.evaluate(() => (location.hash = "home"));
     assert.equal(
       await page
         .locator("#menu")
@@ -132,7 +139,10 @@ async function testBrowser(name, url) {
       "Запасы",
       "Дневник",
     ]);
-    await page.locator("#todayplan a").last().click();
+    await page
+      .locator("#todayplan a")
+      .filter({ hasText: "Гречка с котлетами" })
+      .click();
     const cook = page
       .locator(".cook")
       .filter({
@@ -226,10 +236,8 @@ async function testBrowser(name, url) {
       .waitFor();
     await page.getByLabel("Бюджет на неделю, ₽").fill("1500");
     await page.getByRole("button", { name: "Сохранить настройки" }).click();
-    assert.match(
-      await page.locator("#storeResults").textContent(),
-      /Неполная корзина/,
-    );
+    await page.getByText("Нет подтверждённых цен", { exact: true }).waitFor();
+    assert.equal(await page.locator("#storeResults section").count(), 0);
     const date = await page.evaluate(() => Ration.date());
     const productIds = await page.evaluate(() =>
       Object.keys(RationUI.products),
@@ -244,12 +252,18 @@ async function testBrowser(name, url) {
       conditions: "Без условий",
       source: "https://example.com/example",
     }));
+    await page
+      .getByRole("link", { name: "Проверить обновления цен", exact: true })
+      .click();
+    assert.equal(await page.locator(".market-status-list > li").count(), 6);
+    await page.getByText("Файлы цен", { exact: true }).click();
     await page.getByLabel("Импорт цен из JSON").setInputFiles({
       name: "prices.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ version: 1, prices })),
     });
     await page.getByText("Импортировано цен: 43", { exact: true }).waitFor();
+    await page.locator('.bottom a[href="#shopping"]').click();
     assert.match(
       await page.locator("#storeResults section").first().textContent(),
       /₽.*бюджете/,
@@ -415,7 +429,7 @@ async function testBrowser(name, url) {
         };
       });
     await page.evaluate(testDatabase, true);
-    revision = "9.1.24";
+    revision = "9.1.25";
     await page.evaluate(() =>
       navigator.serviceWorker
         .getRegistration()
@@ -444,8 +458,8 @@ async function testBrowser(name, url) {
         .keys()
         .then(
           (keys) =>
-            keys.includes("my-ration-titanium-9.1.24") &&
-            !keys.includes("my-ration-titanium-9.1.23"),
+            keys.includes("my-ration-titanium-9.1.25") &&
+            !keys.includes("my-ration-titanium-9.1.24"),
         ),
     );
     await page.waitForLoadState();
@@ -622,6 +636,9 @@ async function testBrowser(name, url) {
       "smart",
       "budget",
       "kitchen",
+      "settings-preferences",
+      "settings-sync",
+      "settings-about",
     ]) {
       await page.evaluate((route) => (location.hash = route), route);
       await page.locator("#" + route).waitFor();
@@ -667,9 +684,9 @@ async function testBrowser(name, url) {
       ),
     );
 
-    await page.evaluate(() => (location.hash = "shopping"));
+    await page.evaluate(() => (location.hash = "personal"));
     await page
-      .getByRole("link", { name: "Синхронизация цен", exact: true })
+      .getByRole("link", { name: "Синхронизация", exact: true })
       .click();
     assert.equal(
       await page

@@ -6,6 +6,11 @@
     ["side", "Гарнир / салат"],
     ["snack", "Десерт / перекус"],
   ];
+  const defaultTimes = Object.freeze({
+    breakfast: "08:00",
+    lunch: "13:00",
+    dinner: "19:00",
+  });
   const modes = {
     economy: { cost: 5, repeat: 7, variety: 4, heat: 2 },
     balanced: { cost: 3, repeat: 10, variety: 6, heat: 1 },
@@ -221,6 +226,6 @@
         : 0,
     };
   }
-  root.RationPlanner = { build, slots, modes };
+  root.RationPlanner = { build, slots, modes, defaultTimes };
   if (typeof module !== "undefined") module.exports = root.RationPlanner;
 })(globalThis);
