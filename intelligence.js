@@ -83,11 +83,7 @@
     "Тема",
   );
   const times = Object.fromEntries(
-    [
-      ["breakfast", "08:00"],
-      ["lunch", "13:00"],
-      ["dinner", "19:00"],
-    ].map(([key, fallback]) => [
+    Object.entries(RationPlanner.defaultTimes).map(([key, fallback]) => [
       key,
       element("input", null, {
         type: "time",

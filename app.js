@@ -546,10 +546,16 @@
     const plan = datePlan(today, state);
     const target = $("todayplan");
     target.replaceChildren();
-    const now = new Date();
-    const clock = now.toTimeString().slice(0, 5);
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Moscow",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date());
+    const timeFor = (slot) =>
+      state.preferences.times?.[slot] || RationPlanner.defaultTimes[slot];
     const upcoming = RationPlanner.slots
-      .map(([slot]) => [slot, state.preferences.times?.[slot]])
+      .map(([slot]) => [slot, timeFor(slot)])
       .filter(
         ([slot, time]) =>
           plan[slot] && /^\d{2}:\d{2}$/.test(time || "") && time >= clock,
@@ -568,7 +574,7 @@
       });
       paintDish(photo, name);
       photo.setAttribute("aria-hidden", "true");
-      const time = state.preferences.times?.[slot];
+      const time = timeFor(slot);
       const minutes = RationLibrary.records[name]?.minutes;
       const details = element("span", null, { className: "today-meal-copy" });
       details.append(
