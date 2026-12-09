@@ -37,36 +37,6 @@
       }
     };
   }
-  const tiles = document.querySelector(".tiles");
-  tiles.setAttribute("aria-label", "Разделы приложения");
-  tiles.tabIndex = 0;
-  tiles.setAttribute("role", "region");
-  const track = element("div", null, { className: "carousel-controls" });
-  const back = button("‹", () =>
-    tiles.scrollBy({
-      left: -tiles.clientWidth * 0.8,
-      behavior: reduced.matches ? "auto" : "smooth",
-    }),
-  );
-  const next = button("›", () =>
-    tiles.scrollBy({
-      left: tiles.clientWidth * 0.8,
-      behavior: reduced.matches ? "auto" : "smooth",
-    }),
-  );
-  back.setAttribute("aria-label", "Предыдущие разделы");
-  next.setAttribute("aria-label", "Следующие разделы");
-  const carouselState = () => {
-    back.disabled = tiles.scrollLeft < 2;
-    next.disabled =
-      tiles.scrollLeft + tiles.clientWidth >= tiles.scrollWidth - 2;
-  };
-  track.append(element("h2", "Разделы"), back, next);
-  tiles.before(track);
-  tiles.addEventListener("scroll", carouselState, { passive: true });
-  if ("ResizeObserver" in window)
-    new ResizeObserver(carouselState).observe(tiles);
-
   let observer;
   const appear = (node) => {
     node.classList.add("refined-appear");
@@ -105,31 +75,6 @@
   reduced.addEventListener?.("change", page);
   page();
 
-  const hero = document.querySelector(".titanium-budget");
-  let queued = false;
-  addEventListener(
-    "scroll",
-    () => {
-      if (
-        queued ||
-        reduced.matches ||
-        (location.hash && location.hash !== "#home")
-      )
-        return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        const frame = hero.getBoundingClientRect();
-        if (frame.bottom >= 0 && frame.top < innerHeight) {
-          hero.style.setProperty(
-            "--budget-light-y",
-            Math.min(20, Math.max(-20, -frame.top * 0.075)) + "px",
-          );
-        }
-      });
-    },
-    { passive: true },
-  );
   const amount = document.getElementById("homeSpent");
   new MutationObserver(() => {
     if (!reduced.matches && amount.getClientRects().length) {

@@ -9,9 +9,8 @@
   const published = element("p");
   const history = element("p");
   const checkButton = button("Проверить обновления", () => check(true));
-  const about = element("details", null, { id: "savor-about" });
+  const about = element("div", null, { id: "savor-about" });
   about.append(
-    element("summary", "О приложении"),
     element("img", null, {
       src: "assets/brand/savor-wordmark.svg",
       alt: "SAVOR",

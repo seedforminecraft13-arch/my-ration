@@ -63,19 +63,6 @@
     Object.entries(entries)
       .filter(([, row]) => row.input.checked)
       .map(([id]) => id);
-  const nav = $("home").querySelector(".tiles");
-  for (const [hash, name, mark] of [
-    ["#personal", "Настройки питания", "◎"],
-    ["#studio", "Kitchen Studio", "◴"],
-    ["#waste", "Zero Waste", "↺"],
-  ]) {
-    const link = element("a", null, { href: hash });
-    const icon = element("span", mark, { className: "symbol" });
-    icon.setAttribute("aria-hidden", "true");
-    link.append(icon, element("b", name));
-    nav.append(link);
-  }
-
   const initial = R.features();
   const profile = $("personal9");
   const prefs = initial.preferences;

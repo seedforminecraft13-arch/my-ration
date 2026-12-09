@@ -17,6 +17,15 @@
   gallery.after(cameraLabel);
   const preview = $("receiptPreview");
   const status = element("p", null, { role: "status" });
+  try {
+    if (sessionStorage.getItem("savor-receipt-saved") === "1") {
+      sessionStorage.removeItem("savor-receipt-saved");
+      status.textContent = "Чек добавлен";
+      requestAnimationFrame(() => RationUI.animateConfirmation(status));
+    }
+  } catch {
+    // Session feedback is optional.
+  }
   const form = element("form");
   const shop = element("input", null, { required: true, maxLength: 100 });
   shop.setAttribute("list", "receiptShops");
@@ -1001,6 +1010,11 @@
         "ration7-data": JSON.stringify(diary),
         "ration8-features": JSON.stringify(state),
       });
+      try {
+        sessionStorage.setItem("savor-receipt-saved", "1");
+      } catch {
+        /* Optional feedback */
+      }
       location.reload();
     } catch (error) {
       status.textContent = error.message || "Не удалось сохранить чек.";

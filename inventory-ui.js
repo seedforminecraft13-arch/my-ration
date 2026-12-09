@@ -120,6 +120,7 @@
     try {
       fn();
       status.textContent = "Сохранено.";
+      RationUI.animateConfirmation(status);
     } catch (error) {
       status.textContent = error.message;
     }
